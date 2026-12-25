@@ -21,9 +21,21 @@ The game's own code runs in a hidden frame and loads your save, so prices and pr
 - **Payback**: price divided by the production it adds, both measured in seconds of your current production. Resource weights are under *Priorities*.
 - **Best investment**: ranks by wait + payback. Items with no production effect (storage, most science) come after, soonest first.
 
+## Time crystals
+
+The second view answers "how close am I to burning crystals for free?":
+
+- **Return per burn**: crystals you get back by trading the unobtainium and refining the alicorns that one skipped year produces.
+- **Trading income**: crystals per hour from normal production, on average and during Redmoon with a festival.
+- **What raises it**: your merchant leader, engineers on eludium, necrocorns and every purchase that moves either figure, each measured on its own.
+
+## Unlock plans
+
+A purchase blocked by storage has a **Plan the unlock** button. It buys whatever raises that cap most cheaply until the price fits, and lists the total cost and crafts. It is a greedy search, so a cheaper combination may exist.
+
 ## Limits
 
-- Rates are averaged over the seasons. Random events, trading, engineers and manual clicks are not counted, so trade-only resources show as having no source.
+- Rates are averaged over the seasons. Random events, trading, engineers and manual clicks are not counted, so trade-only resources show as having no source. The time crystal view does count trading with the Leviathans and engineers using unobtainium.
 - A new kitten is assumed to work like your current average kitten.
 - Upgrades that only improve crafting, price discounts or storage get no payback figure.
 - Policies, pacts, metaphysics perks and resets are not evaluated.

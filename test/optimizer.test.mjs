@@ -111,6 +111,115 @@ test("UI shows a ranked table, and rejects garbage", async () => {
 	await page.waitForFunction(() => document.querySelector("#error").textContent.startsWith("Could not read"));
 });
 
+/* A late-game save set up to burn crystals, with engineers either idle or making eludium. */
+const crystalSave = (engineers) => page.evaluate(([raw, engineers]) => {
+	const frame = document.querySelector("#engine").contentWindow;
+	const core = frame.kgcore, game = frame.gamePage;
+	core.loadSave(raw);
+	for (const name of ["timeCrystal", "unobtainium"]) game.resPool.get(name).unlocked = true;
+	game.resPool.get("timeCrystal").value = 1000;
+	game.resPool.get("alloy").value = 1e12;
+	game.diplomacy.get("leviathans").unlocked = true;
+	game.diplomacy.get("leviathans").duration = 400;
+	for (const [list, name, val] of [[game.space, "moonOutpost", 20], [game.time, "ressourceRetrieval", 3]]) {
+		const meta = list === game.space ? game.space.getBuilding(name) : game.time.getCFU(name);
+		meta.val = meta.on = val;
+		meta.unlocked = true;
+	}
+	game.space.getPlanet("moon").unlocked = game.space.getPlanet("moon").reached = true;
+	game.workshop.get("chronoforge").researched = true;
+	game.workshop.get("chronoEngineers").researched = true;
+	game.workshop.getCraft("eludium").unlocked = true;
+	game.village.getJob("engineer").unlocked = true;
+	game.village.getJob("engineer").value = engineers;
+	// the game unassigns everyone if crafts claim more engineers than there are
+	for (const craft of game.workshop.crafts) craft.value = craft.name === "eludium" ? engineers : 0;
+	// consumption comes from the kittens, not from the number on the craft
+	game.village.sim.kittens.forEach((k) => { if (k.job === "engineer") { k.job = null; k.engineerSpeciality = null; } });
+	game.village.sim.kittens.slice(0, engineers).forEach((k) => { k.job = "engineer"; k.engineerSpeciality = "eludium"; k.rank = 10; });
+	game.bld.get("factory").val = game.bld.get("factory").on = 10;
+	return JSON.stringify(game.save());
+}, [lateGame, engineers]);
+
+test("time crystals: the predicted return matches actually burning them", async () => {
+	for (const engineers of [0, 2]) {
+		const raw = await crystalSave(engineers);
+		const [predicted, actual, eaten] = await page.evaluate((r) => {
+			const frame = document.querySelector("#engine").contentWindow;
+			const core = frame.kgcore, game = frame.gamePage;
+			const predicted = frame.kgopt.timeCrystals(r).now;
+			core.loadSave(r);
+			core.settle();
+			const shatter = new frame.classes.ui.time.ShatterTCBtnController(game);
+			const model = shatter.fetchModel({prices: [{name: "timeCrystal", val: 1}]});
+			const unob = game.resPool.get("unobtainium"), alicorn = game.resPool.get("alicorn");
+			const burns = game.calendar.yearsPerCycle * 10;
+			let mined = 0;
+			const alicorns = alicorn.value;
+			game.calendar.day = 0;
+			game.calendar.season = 0;
+			for (let i = 0; i < burns; i++) {
+				game.time.heat = 0;
+				unob.value = unob.maxValue / 2;
+				shatter.doShatterAmt(model, 1);
+				mined += unob.value - unob.maxValue / 2;
+			}
+			const actual = mined / predicted.tradePrice * predicted.perTrade / burns +
+				(alicorn.value - alicorns) / 25 * (1 + game.getEffect("tcRefineRatio")) / burns;
+			return [predicted.returnAverage, actual, predicted.engineersEat];
+		}, raw);
+		assert.ok(actual > 0, "burning produced nothing");
+		assert.equal(eaten > 0, engineers > 0, "fixture engineers: " + engineers);
+		assert.ok(Math.abs(predicted - actual) <= 0.05 * actual, `engineers ${engineers}: predicted ${predicted}, burned ${actual}`);
+	}
+});
+
+test("time crystals: free changes are listed and measured", async () => {
+	const raw = await crystalSave(2);
+	const result = await page.evaluate((r) => structuredClone(document.querySelector("#engine").contentWindow.kgopt.timeCrystals(r)), raw);
+	const engineers = result.levers.find((l) => l.free && l.label.includes("engineers"));
+	assert.ok(engineers.after.returnAverage > result.now.returnAverage);
+	assert.ok(engineers.after.perHourAverage > result.now.perHourAverage);
+	// retrieval changes what burning returns, not what normal play earns
+	const retrieval = result.levers.find((l) => l.id === "ressourceRetrieval");
+	assert.ok(Math.abs(retrieval.after.perHourAverage - result.now.perHourAverage) < 1e-9);
+});
+
+test("unlock plan: following it makes the blocked purchase affordable in storage", async () => {
+	const {items} = await analyze(lateGame);
+	let solved = 0;
+	for (const item of items.filter((i) => i.capped.length).slice(0, 4)) {
+		const [plan, fits] = await page.evaluate(([r, kind, id]) => {
+			const frame = document.querySelector("#engine").contentWindow;
+			const core = frame.kgcore, game = frame.gamePage;
+			const plan = frame.kgopt.unlockPlan(r, kind, id);
+			core.loadSave(r);
+			core.settle();
+			const find = (k, i) => core.candidates().find((c) => c.kind === k && c.id === i);
+			const target = find(kind, id);
+			for (const buy of plan.buys) for (let n = 0; n < buy.amount; n++) core.purchase(find(buy.kind, buy.id));
+			const caps = core.caps();
+			const fits = target.prices.every((p) => !(caps[p.name] > 0) || p.val <= caps[p.name] || p.val <= game.resPool.get(p.name).value);
+			return structuredClone([plan, fits]);
+		}, [lateGame, item.kind, item.id]);
+		assert.equal(fits, plan.solved, item.id);
+		if (plan.solved) solved++;
+	}
+	assert.ok(solved > 0, "nothing could be planned");
+});
+
+test("UI shows the time crystal page and plans an unlock", async () => {
+	await page.fill("#save", await crystalSave(2));
+	await page.click("#run");
+	await page.waitForSelector("#items tr");
+	await page.click("#viewTc");
+	await page.waitForSelector("#levers tr");
+	await page.click("#viewBuy");
+	await page.check("#showBlocked");
+	await page.click("#items button.small >> nth=0");
+	await page.waitForSelector("#items .plan");
+});
+
 test("nothing is requested from outside the local server", () => {
 	assert.deepEqual(external, []);
 });

@@ -9,6 +9,9 @@ const store = {
 };
 
 let result = null;
+let analyzed = "";
+let crystals = null;
+const plans = new Map();
 let tab = "All";
 
 // textContent everywhere: names and labels originate in a user-supplied save
@@ -40,6 +43,9 @@ function duration(s) {
 
 const title = (name) => result.titles[name] || name;
 const list = (items) => items.map((p) => `${num(p.val ?? p.amount)} ${title(p.name)}`).join(", ");
+const engine = () => $("engine").contentWindow.kgopt;
+const planKey = (item) => item.kind + ":" + item.id;
+const pause = () => new Promise((r) => setTimeout(r, 30)); // lets the page repaint before the engine blocks it
 
 function sortKey(item) {
 	const mode = $("sort").value;
@@ -60,6 +66,7 @@ function row(item, rank) {
 		const fix = c.raisedBy.length ? ` — raise it with ${c.raisedBy.join(", ")}` : "";
 		how.push(el("div", { className: "bad" }, `Storage too small: ${num(c.need)} ${title(c.name)}, cap ${num(c.max)}${fix}`));
 	}
+	if (item.capped?.length) how.push(planBlock(item, renderItems));
 	if (item.missing.length) how.push(el("div", { className: "bad" }, "No steady source of " + item.missing.map(title).join(", ")));
 
 	const effect = [];
@@ -81,6 +88,37 @@ function row(item, rank) {
 		el("td", { className: "num" }, wait, item.bottleneck && item.wait > 0 ? el("div", { className: "sub" }, title(item.bottleneck)) : ""),
 		el("td", { className: "num" }, duration(item.payback)),
 		el("td", {}, ...effect));
+}
+
+function planBlock(item, redraw) {
+	const plan = plans.get(planKey(item));
+	if (!plan) {
+		const button = el("button", { className: "small" }, "Plan the unlock");
+		button.onclick = async () => {
+			button.disabled = true;
+			button.textContent = "Planning…";
+			await pause();
+			try {
+				plans.set(planKey(item), structuredClone(engine().unlockPlan(analyzed, item.kind, item.id)));
+			} catch (e) {
+				console.error(e);
+				plans.set(planKey(item), { error: true });
+			}
+			redraw();
+		};
+		return el("div", {}, button);
+	}
+	if (plan.error) return el("div", { className: "bad" }, "Could not plan this one");
+	const lines = [];
+	if (!plan.solved) lines.push(el("div", { className: "bad" }, `No affordable way to raise ${title(plan.stuck)} storage far enough`));
+	else {
+		lines.push(el("div", {}, "Buy " + plan.buys.map((b) => `${b.amount} × ${b.label}`).join(", ") + `, then ${plan.label}`));
+		lines.push(el("div", { className: "sub" }, "All together: " + list(plan.total)));
+		lines.push(el("div", { className: "sub" }, "Storage becomes " + Object.entries(plan.caps).map(([n, v]) => `${num(v)} ${title(n)}`).join(", ")));
+		if (plan.crafts.length) lines.push(el("div", { className: "sub" }, "Craft: " + plan.crafts.filter((c) => c.name !== "tears").map((c) => `${title(c.name)} ×${num(c.amount)}`).join(" → ")));
+		lines.push(el("div", { className: "sub" }, plan.missing.length ? "Not enough " + plan.missing.map(title).join(", ") : `Wait: ${duration(plan.wait)}${plan.wait > 0 ? " (" + title(plan.bottleneck) + ")" : ""}`));
+	}
+	return el("div", { className: "plan" }, ...lines);
 }
 
 function renderItems() {
@@ -115,17 +153,116 @@ function renderWeights() {
 	}));
 }
 
+const pct = (v) => +v.toFixed(3);
+
+function leverRow(lever, base) {
+	const change = (key, format) => {
+		const d = lever.after[key] - base[key];
+		return Math.abs(d) < 1e-6 * Math.max(1, base[key]) ? "" : `${d > 0 ? "+" : ""}${format(d)}`;
+	};
+	const how = [];
+	if (lever.free) how.push(el("div", { className: "sub" }, "Free. " + lever.detail));
+	else {
+		how.push(el("div", {}, list(lever.prices)));
+		if (lever.capped.length) how.push(planBlock(lever, renderCrystals));
+		else if (lever.missing.length === 1 && lever.missing[0] === "timeCrystal") how.push(el("div", { className: "sub" }, "See time crystals above"));
+		else if (lever.blocked) how.push(el("div", { className: "bad" }, "No steady source of " + lever.missing.map((n) => crystals.titles[n] || n).join(", ")));
+		else how.push(el("div", { className: "sub" }, "Wait: " + duration(lever.wait)));
+	}
+	return el("tr", {},
+		el("td", {}, el("strong", {}, lever.label), lever.count ? el("span", { className: "sub" }, ` (${lever.count})`) : ""),
+		el("td", {}, ...how),
+		el("td", { className: "num" }, change("returnAverage", pct) || "—"),
+		el("td", { className: "num" }, change("perHourAverage", num) || "—"));
+}
+
+function renderCrystals() {
+	const view = $("tcView");
+	const t = crystals;
+	if (!t.available) {
+		view.replaceChildren(el("p", { className: "hint" }, "This save cannot trade with the Leviathans yet."));
+		return;
+	}
+	const now = t.now, cal = t.calendar;
+	const facts = (heading, ...lines) => el("div", { className: "card" }, el("h2", {}, heading), ...lines.map((l) => el("p", {}, l)));
+
+	const cards = [
+		facts("Per crystal burned",
+			`${now.returnAverage.toFixed(3)} come back on average` + (now.returnAverage < 1 ? " — you lose TC by burning" : ""),
+			...(cal.festivals ? [`${now.returnFestival.toFixed(3)} for the ${cal.yearsPerCycle} years of each ${cal.yearsPerRound} burned in ${cal.redmoonTitle} with a festival`] : [])),
+		facts("Trading normal production",
+			`${num(now.perHourAverage)} TC/hour on average`,
+			`${num(now.perHourFestival)} TC/hour in ${cal.redmoonTitle}${cal.festivals ? " with a festival" : ""}`,
+			`${now.perTrade.toFixed(3)} TC per trade of ${num(now.tradePrice)} unobtainium`),
+		facts("Heat",
+			`${num(t.heat.now)} / ${num(t.heat.max)}: ${t.heat.freeBurns} burns without penalty`,
+			`Cools enough for ${num(t.heat.burnsPerHour)} burns an hour`)
+	];
+
+	if (t.retrieval) {
+		const short = Math.max(0, t.retrieval.price - t.crystals - t.refine);
+		cards.push(facts(`Resource Retrieval #${t.retrieval.level}`,
+			`Costs ${num(t.retrieval.price)} TC. You have ${num(t.crystals)}, plus ${num(t.refine)} from refining ${num(t.alicorns)} alicorns`,
+			short ? `Short ${num(short)} TC: ${duration(short / now.perHourFestival * 3600)} of ${cal.redmoonTitle} trading, ${duration(short / now.perHourAverage * 3600)} of average trading`
+				: "You can buy it now",
+			`Return per burn afterwards: ${t.retrieval.returnAfter.toFixed(3)}`,
+			"Refine last: more Sunspires raise what the alicorns give"));
+	}
+
+	const steps = [
+		cal.inRedmoon
+			? `You are in ${cal.redmoonTitle} for ${cal.yearsLeft} more year(s).`
+			: `Burn ${cal.yearsToRedmoon} years to reach the start of ${cal.redmoonTitle} (now: ${cal.title}).`,
+		...(cal.festivals ? [`Hold ${cal.festivalsPerCycle} festival(s) there. Festival time does not run down while you burn.`] : []),
+		"Trade with the Leviathans before storage fills.",
+		`When ${cal.redmoonTitle} ends, burn ${cal.yearsPerRound - cal.yearsPerCycle} years to the next one, waiting for heat if needed.`
+	];
+
+	view.replaceChildren(
+		t.leviathansHere ? "" : el("p", { className: "bad" }, "The Leviathans are not visiting in this save. Figures assume they are."),
+		el("div", { className: "cards" }, ...cards),
+		el("h2", {}, "Routine"),
+		el("ol", {}, ...steps.map((s) => el("li", {}, s))),
+		el("h2", {}, "What raises it"),
+		el("table", {},
+			el("thead", {}, el("tr", {}, el("th", {}, "Change"), el("th", {}, "Price"), el("th", { className: "num" }, "Return per burn"), el("th", { className: "num" }, "TC per hour"))),
+			el("tbody", { id: "levers" }, ...t.levers.map((l) => leverRow(l, now)))),
+		el("p", { className: "hint" }, "Each change is measured on its own against your save. Averages cover all ten calendar cycles. Trades are random, so these are expected values; they ignore heat penalties and unobtainium lost to full storage."));
+}
+
+async function showView(name) {
+	$("viewBuy").className = name === "buy" ? "active" : "";
+	$("viewTc").className = name === "tc" ? "active" : "";
+	$("buyView").hidden = name !== "buy";
+	$("tcView").hidden = name !== "tc";
+	if (name !== "tc") return;
+	if (!crystals) {
+		$("tcView").replaceChildren(el("p", { className: "hint" }, "Measuring…"));
+		await pause();
+		try {
+			crystals = structuredClone(engine().timeCrystals(analyzed));
+		} catch (e) {
+			console.error(e);
+			$("tcView").replaceChildren(el("p", { className: "bad" }, "Could not evaluate time crystals for this save."));
+			return;
+		}
+	}
+	renderCrystals();
+}
+
 async function run() {
 	const raw = $("save").value.replace(/\s/g, "");
 	if (!raw) return;
 	$("error").textContent = "";
 	$("run").disabled = true;
 	$("run").textContent = "Analyzing…";
-	await new Promise((r) => setTimeout(r, 30)); // let the button repaint
+	await pause();
 	try {
-		const engine = $("engine").contentWindow.kgopt;
 		// structured copy out of the frame, so nothing keeps referencing engine objects
-		result = structuredClone(engine.analyze(raw, { weights: store.weights }));
+		result = structuredClone(engine().analyze(raw, { weights: store.weights }));
+		analyzed = raw;
+		crystals = null;
+		plans.clear();
 		store.save = raw;
 		const s = result.summary;
 		$("summary").textContent = `Year ${s.year} · ${s.kittens}/${s.maxKittens} kittens · ${result.items.length} purchases evaluated`;
@@ -133,6 +270,7 @@ async function run() {
 		renderWeights();
 		renderTabs();
 		renderItems();
+		showView($("tcView").hidden ? "buy" : "tc");
 	} catch (e) {
 		console.error(e);
 		$("error").textContent = "Could not read that save. Make sure you pasted the whole export.";
@@ -159,6 +297,8 @@ async function init() {
 }
 
 $("run").onclick = run;
+$("viewBuy").onclick = () => showView("buy");
+$("viewTc").onclick = () => showView("tc");
 $("showBlocked").onchange = renderItems;
 $("sort").onchange = renderItems;
 $("file").onchange = async (e) => {

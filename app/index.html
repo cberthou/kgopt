@@ -21,6 +21,11 @@
 		</div>
 	</section>
 	<section id="results" hidden>
+		<div class="row"><nav id="views" aria-label="View">
+			<button id="viewBuy" class="active">What to buy</button>
+			<button id="viewTc">Time crystals</button>
+		</nav></div>
+		<div id="buyView">
 		<details id="weightsBox">
 			<summary>Priorities</summary>
 			<p class="hint">How much a production gain in each resource is worth to you. 0 ignores it, 1 is normal.</p>
@@ -42,6 +47,8 @@
 			<tbody id="items"></tbody>
 		</table>
 		<p class="hint">Rates are averaged over the four seasons and ignore random events, trading and manual clicks. Wait assumes you craft and hunt as listed. Payback is how long the extra production takes to earn back the price.</p>
+		</div>
+		<div id="tcView" hidden></div>
 	</section>
 </main>
 <iframe id="engine" src="engine.html" title="game engine" hidden></iframe>

@@ -477,5 +477,10 @@ function inspect(raw, liveTicks){
 	return {rates: perSecond, caps: caps(), happiness: game.village.happiness};
 }
 
+// shared with timecrystals.js and plan.js
+window.kgcore = {
+	game: function(){ return game; }, loadSave: loadSave, settle: settle, rates: rates, caps: caps,
+	candidates: candidates, purchase: purchase, context: context, expand: expand, cost: cost
+};
 window.kgopt = {ready: new Promise(function(resolve){ boot(); resolve(); }), analyze: analyze, inspect: inspect};
 })();
