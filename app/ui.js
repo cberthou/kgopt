@@ -169,11 +169,16 @@ function leverRow(lever, base) {
 		else if (lever.blocked) how.push(el("div", { className: "bad" }, "No steady source of " + lever.missing.map((n) => crystals.titles[n] || n).join(", ")));
 		else how.push(el("div", { className: "sub" }, "Wait: " + duration(lever.wait)));
 	}
+	// some changes (breweries) only act during a festival: don't show those as doing nothing
+	const cell = (average, festival, format) => {
+		const main = change(average, format), extra = change(festival, format);
+		return el("td", { className: "num" }, main || "—", extra && extra !== main ? el("div", { className: "sub" }, `Redmoon festival ${extra}`) : "");
+	};
 	return el("tr", {},
 		el("td", {}, el("strong", {}, lever.label), lever.count ? el("span", { className: "sub" }, ` (${lever.count})`) : ""),
 		el("td", {}, ...how),
-		el("td", { className: "num" }, change("returnAverage", pct) || "—"),
-		el("td", { className: "num" }, change("perHourAverage", num) || "—"));
+		cell("returnAverage", "returnFestival", pct),
+		cell("perHourAverage", "perHourFestival", num));
 }
 
 function renderCrystals() {
