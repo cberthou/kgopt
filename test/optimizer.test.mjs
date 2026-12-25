@@ -76,6 +76,20 @@ test("late game: stock above the cap is spendable, tears come from unicorns", as
 	assert.ok(isFinite(tomb.payback));
 });
 
+test("rates, caps and happiness match the game running its own ticks", async () => {
+	for (const raw of [await earlySave(), lateGame]) {
+		const [ours, live] = await page.evaluate((r) => {
+			const engine = document.querySelector("#engine").contentWindow.kgopt;
+			return structuredClone([engine.inspect(r, 0), engine.inspect(r, 20)]);
+		}, raw);
+		const close = (a, b, what) => assert.ok(Math.abs(a - b) <= 0.05 * Math.abs(b) + 0.01, `${what}: ${a} vs live ${b}`);
+		close(ours.happiness, live.happiness, "happiness");
+		for (const name in live.rates) close(ours.rates[name], live.rates[name], name + " rate");
+		// "kittens" is a display counter, not a storage cap
+		for (const name in live.caps) if (name !== "kittens") close(ours.caps[name], live.caps[name], name + " cap");
+	}
+});
+
 test("a fresh engine gives the same answer as a used one", async () => {
 	const pick = (r) => r.items.map((i) => [i.id, i.rateDelta.map((d) => d.name), i.capDelta.map((d) => d.name)]);
 	const fresh = pick(await analyzeFresh(lateGame));

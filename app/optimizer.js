@@ -101,6 +101,9 @@ function settle(){
 	for (var pass = 0; pass < 2; pass++){
 		game.calculateAllEffects();
 		game.updateCaches();
+		// set on every tick by the game; left at 0, every kitten counts as overcrowding
+		game.village.maxKittens = Math.floor(game.getEffect("maxKittens"));
+		game.village.sim.maxKittens = game.village.calculateSimMaxKittens();
 		game.village.updateHappines();
 		game.village.updateResourceProduction();
 		// compendium, manuscript and tanker caps are set on a tick; 0 days means nothing gets crafted
@@ -458,5 +461,21 @@ function analyze(raw, options){
 	return {summary: summary, resources: resources, titles: titles, items: list};
 }
 
-window.kgopt = {ready: new Promise(function(resolve){ boot(); resolve(); }), analyze: analyze};
+/* For tests: current-season rates as we compute them, or after letting the game itself tick. */
+function inspect(raw, liveTicks){
+	loadSave(raw);
+	if (liveTicks){
+		for (var i = 0; i < liveTicks; i++) { game.updateModel(); }
+	} else {
+		settle();
+	}
+	game.updateResources();
+	var perSecond = {};
+	game.resPool.resources.forEach(function(res){
+		perSecond[res.name] = game.getResourcePerTick(res.name, true) * game.ticksPerSecond;
+	});
+	return {rates: perSecond, caps: caps(), happiness: game.village.happiness};
+}
+
+window.kgopt = {ready: new Promise(function(resolve){ boot(); resolve(); }), analyze: analyze, inspect: inspect};
 })();
