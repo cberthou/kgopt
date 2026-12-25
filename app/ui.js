@@ -51,7 +51,10 @@ function sortKey(item) {
 
 function row(item, rank) {
 	const how = [el("div", {}, list(item.prices))];
-	if (item.crafts.length) how.push(el("div", { className: "sub" }, "Craft: " + item.crafts.map((c) => `${title(c.name)} ×${num(c.amount)}`).join(" → ")));
+	const crafted = item.crafts.filter((c) => c.name !== "tears");
+	const sacrifice = item.crafts.find((c) => c.name === "tears");
+	if (sacrifice) how.push(el("div", { className: "sub" }, `Sacrifice unicorns ×${num(sacrifice.amount)}`));
+	if (crafted.length) how.push(el("div", { className: "sub" }, "Craft: " + crafted.map((c) => `${title(c.name)} ×${num(c.amount)}`).join(" → ")));
 	if (item.hunts) how.push(el("div", { className: "sub" }, `Hunt ×${num(item.hunts)}`));
 	for (const c of item.capped) {
 		const fix = c.raisedBy.length ? ` — raise it with ${c.raisedBy.join(", ")}` : "";

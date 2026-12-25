@@ -103,6 +103,9 @@ function settle(){
 		game.updateCaches();
 		game.village.updateHappines();
 		game.village.updateResourceProduction();
+		// compendium, manuscript and tanker caps are set on a tick; 0 days means nothing gets crafted
+		game.workshop.fastforward(0);
+		game.updateCaches();
 		game.resPool.updateMaxValueAll();
 		// converters (smelter, calciner...) only set their effects when a tick runs their action
 		game.bld.update();
@@ -335,6 +338,11 @@ function context(){
 		var r = recipe(c.name);
 		if (r) { recipes[c.name] = r; }
 	});
+	var zigguratsOn = game.bld.get("ziggurat").on;
+	if (game.religionTab.visible && zigguratsOn > 0){
+		// unicorn sacrifice behaves like a craft
+		recipes.tears = {yield: zigguratsOn, prices: [{name: "unicorns", val: 2500}]};
+	}
 	return {
 		rates: rates(),
 		recipes: recipes,
@@ -344,7 +352,7 @@ function context(){
 
 function cost(c, ctx){
 	var caps_ = ctx.caps;
-	var capped = c.prices.filter(function(p){ return caps_[p.name] > 0 && p.val > caps_[p.name]; })
+	var capped = c.prices.filter(function(p){ return caps_[p.name] > 0 && p.val > caps_[p.name] && p.val > game.resPool.get(p.name).value; })
 		.map(function(p){ return {name: p.name, need: p.val, max: caps_[p.name]}; });
 	var now = expand(c.prices, ctx, true);
 	var full = expand(c.prices, ctx, false);

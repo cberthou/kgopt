@@ -17,7 +17,7 @@ In the game: **Options → Export**, then paste the text into the page. The save
 
 The game's own code runs in a hidden frame and loads your save, so prices and production use its real formulas. For each purchase, the optimizer applies it, compares production before and after, then reloads the save.
 
-- **Wait**: time until you can afford it, counting your stock, crafting chains and hunts.
+- **Wait**: time until you can afford it, counting your stock, crafting chains, hunts and unicorn sacrifices.
 - **Payback**: price divided by the production it adds, both measured in seconds of your current production. Resource weights are under *Priorities*.
 - **Best investment**: ranks by wait + payback. Items with no production effect (storage, most science) come after, soonest first.
 

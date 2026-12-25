@@ -67,6 +67,15 @@ test("late game: every purchase is evaluated", async () => {
 	assert.deepEqual(temporalBattery.rateDelta, []);
 });
 
+test("late game: stock above the cap is spendable, tears come from unicorns", async () => {
+	const { items, resources } = await analyze(lateGame);
+	for (const item of items) {
+		for (const cap of item.capped) assert.ok(cap.need > resources[cap.name].value, item.id + " is affordable from stock");
+	}
+	const tomb = items.find((i) => i.id === "unicornTomb");
+	assert.ok(isFinite(tomb.payback));
+});
+
 test("a fresh engine gives the same answer as a used one", async () => {
 	const pick = (r) => r.items.map((i) => [i.id, i.rateDelta.map((d) => d.name), i.capDelta.map((d) => d.name)]);
 	const fresh = pick(await analyzeFresh(lateGame));
