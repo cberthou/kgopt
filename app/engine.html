@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- nothing in this frame may leave the machine -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'">
+<title>engine</title>
+<script>
+	// in-memory storage: the engine must never touch real localStorage
+	window.LCstorage = { removeItem: function(key){ delete this[key]; } };
+</script>
+<script src="game/lib/react.min.js"></script>
+<script src="game/lib/jQuery.js"></script>
+<script src="game/lib/dojo.xd.js"></script>
+<script src="game/lib/lz-string.js"></script>
+<script src="game/lib/md5.js"></script>
+<script>
+	// the engine phones home (MOTD, telemetry); answer with promises that never settle
+	$.ajax = $.getJSON = function(){ var p = { done: function(){ return p; }, fail: function(){ return p; }, then: function(){ return p; }, always: function(){ return p; } }; return p; };
+</script>
+<script src="game/config.js"></script>
+<script src="game/i18n.js"></script>
+<script>
+	// modules translate strings as they are declared, so this has to be synchronous
+	(function(){
+		var xhr = new XMLHttpRequest();
+		xhr.open("GET", "game/res/i18n/en.json", false);
+		xhr.send();
+		i18nLang.messages = JSON.parse(xhr.responseText);
+		i18nLang.language = i18nLang.fallbackLocale = "en";
+	})();
+</script>
+<script src="game/core.js"></script>
+<script src="game/js/resources.js"></script>
+<script src="game/js/calendar.js"></script>
+<script src="game/js/buildings.js"></script>
+<script src="game/js/village.js"></script>
+<script src="game/js/science.js"></script>
+<script src="game/js/workshop.js"></script>
+<script src="game/js/diplomacy.js"></script>
+<script src="game/js/religion.js"></script>
+<script src="game/js/achievements.js"></script>
+<script src="game/js/settings.js"></script>
+<script src="game/js/jsx/left.jsx.js"></script>
+<script src="game/js/jsx/mid.jsx.js"></script>
+<script src="game/js/jsx/toolbar.jsx.js"></script>
+<script src="game/js/jsx/chiral.jsx.js"></script>
+<script src="game/js/jsx/queue.jsx.js"></script>
+<script src="game/js/ui.js"></script>
+<script src="game/js/space.js"></script>
+<script src="game/js/prestige.js"></script>
+<script src="game/js/time.js"></script>
+<script src="game/js/stats.js"></script>
+<script src="game/js/challenges.js"></script>
+<script src="game/js/void.js"></script>
+<script src="game/js/math.js"></script>
+<script src="game/js/preview.js"></script>
+<script src="game/game.js"></script>
+<script src="game/js/toolbar.js"></script>
+<script src="optimizer.js"></script>
+</head>
+<body><div id="gameContainerId" hidden></div></body>
+</html>

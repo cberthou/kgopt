@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kittens Game Optimizer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+	<h1>Kittens Game Optimizer</h1>
+	<p id="summary">In the game: Options → Export, then paste the text below.</p>
+</header>
+<main>
+	<section id="input">
+		<textarea id="save" rows="3" spellcheck="false" placeholder="Paste your exported save here" aria-label="Exported save"></textarea>
+		<div class="row">
+			<button id="run" disabled>Loading engine…</button>
+			<label class="file">or open a save file <input type="file" id="file" accept=".txt,text/plain"></label>
+			<span id="error" role="alert"></span>
+		</div>
+	</section>
+	<section id="results" hidden>
+		<details id="weightsBox">
+			<summary>Priorities</summary>
+			<p class="hint">How much a production gain in each resource is worth to you. 0 ignores it, 1 is normal.</p>
+			<div id="weights"></div>
+		</details>
+		<div class="row">
+			<nav id="tabs" aria-label="Category"></nav>
+			<label><input type="checkbox" id="showBlocked"> Show blocked</label>
+			<label>Sort by
+				<select id="sort">
+					<option value="total">Best investment (wait + payback)</option>
+					<option value="payback">Fastest payback</option>
+					<option value="wait">Soonest affordable</option>
+				</select>
+			</label>
+		</div>
+		<table>
+			<thead><tr><th>Item</th><th>Price &amp; how to get it</th><th class="num">Wait</th><th class="num">Payback</th><th>Effect</th></tr></thead>
+			<tbody id="items"></tbody>
+		</table>
+		<p class="hint">Rates are averaged over the four seasons and ignore random events, trading and manual clicks. Wait assumes you craft and hunt as listed. Payback is how long the extra production takes to earn back the price.</p>
+	</section>
+</main>
+<iframe id="engine" src="engine.html" title="game engine" hidden></iframe>
+<script src="ui.js"></script>
+</body>
+</html>

@@ -1,1 +1,40 @@
 # kgopt
+
+A purchase optimizer for [Kittens Game](https://kittensgame.com/). Paste your exported save and get a ranked list of what to buy next: buildings, science, workshop upgrades, space, religion and time structures.
+
+## Run
+
+Needs Node 20+ and git.
+
+```sh
+npm run setup   # fetches the game engine into vendor/
+npm start       # http://127.0.0.1:8080
+```
+
+In the game: **Options → Export**, then paste the text into the page. The save stays in your browser.
+
+## How it works
+
+The game's own code runs in a hidden frame and loads your save, so prices and production use its real formulas. For each purchase, the optimizer applies it, compares production before and after, then reloads the save.
+
+- **Wait**: time until you can afford it, counting your stock, crafting chains and hunts.
+- **Payback**: price divided by the production it adds, both measured in seconds of your current production. Resource weights are under *Priorities*.
+- **Best investment**: ranks by wait + payback. Items with no production effect (storage, most science) come after, soonest first.
+
+## Limits
+
+- Rates are averaged over the seasons. Random events, trading, engineers and manual clicks are not counted, so trade-only resources show as having no source.
+- A new kitten is assumed to work like your current average kitten.
+- Upgrades that only improve crafting, price discounts or storage get no payback figure.
+- Policies, pacts, metaphysics perks and resets are not evaluated.
+
+## Test
+
+```sh
+npm install     # Playwright; run `npx playwright install chromium` once if it has no browser
+npm test
+```
+
+## License note
+
+Kittens Game has [its own license](https://github.com/nuclear-unicorn/kittensgame/blob/master/license.txt) that allows personal and educational changes but not derivative works or commercial use. This repo contains none of its code; `npm run setup` fetches it. Read that license before hosting this publicly.

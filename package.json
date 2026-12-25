@@ -1,0 +1,15 @@
+{
+  "name": "kgopt",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Purchase optimizer for Kittens Game",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}
