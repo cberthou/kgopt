@@ -189,6 +189,7 @@ function renderCrystals() {
 	const cards = [
 		facts("Per crystal burned",
 			`${now.returnAverage.toFixed(3)} come back on average` + (now.returnAverage < 1 ? " — you lose TC by burning" : ""),
+			...(now.freeYears ? [`Includes ${num(now.freeYears)} free year per burn from the Chrono Furnace`] : []),
 			...(cal.festivals ? [`${now.returnFestival.toFixed(3)} for the ${cal.yearsPerCycle} years of each ${cal.yearsPerRound} burned in ${cal.redmoonTitle} with a festival`] : [])),
 		facts("Trading normal production",
 			`${num(now.perHourAverage)} TC/hour on average`,

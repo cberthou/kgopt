@@ -25,9 +25,9 @@ The game's own code runs in a hidden frame and loads your save, so prices and pr
 
 The second view answers "how close am I to burning crystals for free?":
 
-- **Return per burn**: crystals you get back by trading the unobtainium and refining the alicorns that one skipped year produces.
+- **Return per burn**: crystals you get back by trading the unobtainium and refining the alicorns that one skipped year produces, plus the free years Chrono Furnace automation adds.
 - **Trading income**: crystals per hour from normal production, on average and during Redmoon with a festival.
-- **What raises it**: your merchant leader, engineers on eludium, necrocorns and every purchase that moves either figure, each measured on its own.
+- **What raises it**: your merchant leader, engineers on eludium, furnace automation, necrocorns and every purchase that moves either figure, each measured on its own.
 
 ## Unlock plans
 

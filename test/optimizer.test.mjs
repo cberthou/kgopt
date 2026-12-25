@@ -174,6 +174,33 @@ test("time crystals: the predicted return matches actually burning them", async 
 	}
 });
 
+test("time crystals: furnace automation adds the predicted free years", async () => {
+	const raw = await crystalSave(0);
+	const [predicted, actual] = await page.evaluate((r) => {
+		const frame = document.querySelector("#engine").contentWindow;
+		const core = frame.kgcore, game = frame.gamePage;
+		core.loadSave(r);
+		core.settle();
+		const furnace = game.time.getCFU("blastFurnace");
+		furnace.val = furnace.on = 3;
+		furnace.heat = 0;
+		furnace.isAutomationEnabled = false;
+		game.time.heat = 0;
+		const off = JSON.stringify(game.save());
+		const lever = frame.kgopt.timeCrystals(off).levers.find((l) => l.label.includes("automation"));
+		core.loadSave(off);
+		core.settle();
+		const shatter = new frame.classes.ui.time.ShatterTCBtnController(game);
+		const model = shatter.fetchModel({prices: [{name: "timeCrystal", val: 1}]});
+		const year = game.calendar.year;
+		game.time.getCFU("blastFurnace").isAutomationEnabled = true;
+		shatter.doShatterAmt(model, 40);
+		while (game.time.heat > 0 || game.time.getCFU("blastFurnace").heat >= 100) game.time.update();
+		return [lever.after.freeYears, (game.calendar.year - year - 40) / 40];
+	}, raw);
+	assert.ok(Math.abs(predicted - actual) <= 0.03, `predicted ${predicted} free years per burn, got ${actual}`);
+});
+
 test("time crystals: free changes are listed and measured", async () => {
 	const raw = await crystalSave(2);
 	const result = await page.evaluate((r) => structuredClone(document.querySelector("#engine").contentWindow.kgopt.timeCrystals(r)), raw);

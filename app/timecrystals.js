@@ -55,9 +55,18 @@ function model(){
 	var refine = 1 + game.getEffect("tcRefineRatio");
 	var burnPrice = 1 + game.getEffect("shatterCostReduction") + game.getEffect("shatterCostIncreaseChallenge");
 
+	/*
+	 * Burning makes heat, the Chrono Furnace stores it as it cools, and its automation
+	 * spends each 100 on a year that costs no crystal and makes no new heat.
+	 */
+	var furnace = game.time.getCFU("blastFurnace");
+	var heatPerBurn = game.challenges.getChallenge("1000Years").researched ? 5 : 10;
+	var freeYears = furnace.val && furnace.isAutomationEnabled ?
+		heatPerBurn * (1 + game.getEffect("heatEfficiency")) / 100 : 0;
+
 	function back(y){
 		var unobtainium = Math.max(0, y.unobtainium * skipped - eaten);
-		return (unobtainium / tradePrice * perTrade + y.alicorn * skipped / ALICORNS_PER_REFINE * refine) / burnPrice;
+		return (unobtainium / tradePrice * perTrade + y.alicorn * skipped / ALICORNS_PER_REFINE * refine) / burnPrice * (1 + freeYears);
 	}
 	function hourly(perTick){
 		return Math.max(0, perTick - eatenPerTick) * game.ticksPerSecond * 3600 / tradePrice * perTrade;
@@ -79,7 +88,7 @@ function model(){
 	game.updateCaches();
 
 	return {
-		perTrade: perTrade, tradePrice: tradePrice, engineersEat: eaten,
+		perTrade: perTrade, tradePrice: tradePrice, engineersEat: eaten, freeYears: freeYears,
 		returnAverage: back(average), returnFestival: back(festive),
 		perHourAverage: hourly(average.unobtainium), perHourRedmoon: hourly(redmoon.unobtainium), perHourFestival: hourly(festive.unobtainium)
 	};
@@ -108,6 +117,14 @@ function freeChanges(){
 			label: "Take your " + eludium.value + " engineers off eludium",
 			detail: "They keep crafting during skipped years",
 			apply: function(){ game.workshop.getCraft("eludium").value = 0; }
+		});
+	}
+	var furnace = game.time.getCFU("blastFurnace");
+	if (furnace.val && !furnace.isAutomationEnabled){
+		out.push({
+			label: "Turn on Chrono Furnace automation",
+			detail: "Stored heat becomes free skipped years",
+			apply: function(){ game.time.getCFU("blastFurnace").isAutomationEnabled = true; }
 		});
 	}
 	var necrocorns = Math.floor(game.resPool.get("necrocorn").value);
