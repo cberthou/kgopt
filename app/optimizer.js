@@ -86,6 +86,8 @@ function rates(){
 	}
 	game.calendar.season = season;
 	game.calendar.weather = weather;
+	// relics arrive once a day, not once a tick
+	out.relic = (out.relic || 0) + game.getEffect("relicPerDay") * game.ticksPerSecond / game.calendar.ticksPerDay;
 	return out;
 }
 
@@ -186,6 +188,10 @@ function candidates(){
 		game.religion.religionUpgrades.forEach(function(r){
 			if (!(r.noStackable && r.on)) { add("religion", "Religion", religion, {id: r.name}); }
 		});
+		var crypto = new classes.ui.TranscendenceBtnController(game);
+		game.religion.transcendenceUpgrades.forEach(function(t){
+			if (game.religion.getRU("transcendence").on && t.unlocked) { add("transcendence", "Religion", crypto, {id: t.name}); }
+		});
 	}
 
 	if (game.timeTab.visible){
@@ -235,6 +241,7 @@ function purchase(c){
 		case "space": meta = game.space.getBuilding(c.id); break;
 		case "ziggurat": meta = game.religion.getZU(c.id); break;
 		case "religion": meta = game.religion.getRU(c.id); break;
+		case "transcendence": meta = game.religion.getTU(c.id); break;
 		case "chronoforge": meta = game.time.getCFU(c.id); break;
 		case "voidspace": meta = game.time.getVSU(c.id); break;
 	}

@@ -29,6 +29,14 @@ The second view answers "how close am I to burning crystals for free?":
 - **Trading income**: crystals per hour from normal production, on average and during Redmoon with a festival.
 - **What raises it**: your merchant leader, engineers on eludium, furnace automation, necrocorns and every purchase that moves either figure, each measured on its own.
 
+## Unicorns
+
+The third view covers unicorns, tears, ivory, alicorns and necrocorns:
+
+- **Per hour**: the game's production plus the average of its random events (rifts, alicorns, ivory meteors) and hunting.
+- **Per crystal burned**: what one skipped year brings in the current season and cycle. Necrocorns do not grow during skipped years.
+- **What raises it**: every purchase that moves one of these, sorted by gain for the production its price costs.
+
 ## Unlock plans
 
 A purchase blocked by storage has a **Plan the unlock** button. It buys whatever raises that cap most cheaply until the price fits, and lists the total cost and crafts. It is a greedy search, so a cheaper combination may exist.

@@ -247,6 +247,60 @@ test("UI shows the time crystal page and plans an unlock", async () => {
 	await page.waitForSelector("#items .plan");
 });
 
+test("unicorn view: burns match the game, levers and necrocorns are measured", async () => {
+	await page.reload();
+	await page.waitForFunction(() => document.querySelector("#run").textContent !== "Loading engine…");
+	const [view, mined, corruption] = await page.evaluate((r) => {
+		const frame = document.querySelector("#engine").contentWindow;
+		const core = frame.kgcore, game = frame.gamePage;
+		core.loadSave(r);
+		core.settle();
+		for (const name of ["unicorns", "alicorn", "ivory"]) game.resPool.get(name).unlocked = true;
+		game.resPool.get("alicorn").value = 100;
+		game.resPool.get("timeCrystal").value = 100;
+		game.bld.get("ziggurat").val = game.bld.get("ziggurat").on = 5;
+		game.bld.get("ziggurat").unlocked = true;
+		game.bld.get("unicornPasture").val = game.bld.get("unicornPasture").on = 10;
+		game.bld.get("unicornPasture").unlocked = true;
+		for (const [name, val] of [["unicornTomb", 3], ["sunspire", 2], ["marker", 1]]) {
+			const z = game.religion.getZU(name);
+			z.val = z.on = val;
+			z.unlocked = true;
+		}
+		game.religionTab.visible = true;
+		game.religion.getRU("transcendence").val = game.religion.getRU("transcendence").on = 1;
+		game.religion.transcendenceTier = 12;
+		game.religion.getTU("blackRadiance").unlocked = true;
+		game.resPool.get("sorrow").value = 10;
+		game.resPool.get("sorrow").unlocked = true;
+		const save = JSON.stringify(game.save());
+		const view = structuredClone(frame.kgopt.unicorns(save));
+		core.loadSave(save);
+		core.settle();
+		const unicorns = game.resPool.get("unicorns"), before = unicorns.value, corruption = game.religion.corruption;
+		game.time.shatter(50);
+		return [view, (unicorns.value - before) / 50, game.religion.corruption - corruption];
+	}, lateGame);
+	assert.ok(view.perBurn.unicorns > 0);
+	// random rifts can only add to the steady part
+	assert.ok(mined >= view.perBurn.unicorns * 0.9, `${mined} vs ${view.perBurn.unicorns}`);
+	assert.equal(corruption, 0);
+	assert.ok(view.now.necrocornHeld < view.now.necrocorn);
+	const pasture = view.levers.find((l) => l.id === "unicornPasture");
+	assert.ok(pasture.after.unicorns > view.now.unicorns);
+	assert.ok(view.levers.find((l) => l.id === "marker").after.necrocorn > view.now.necrocorn);
+	assert.ok(view.levers.find((l) => l.id === "blackRadiance").after.necrocorn > view.now.necrocorn);
+	assert.equal(view.levers.find((l) => l.id === "barn"), undefined);
+});
+
+test("UI shows the unicorn view", async () => {
+	await page.fill("#save", await earlySave());
+	await page.click("#run");
+	await page.waitForSelector("#items tr");
+	await page.click("#viewUni");
+	await page.waitForSelector("#uniView p");
+});
+
 test("nothing is requested from outside the local server", () => {
 	assert.deepEqual(external, []);
 });

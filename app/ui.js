@@ -11,6 +11,8 @@ const store = {
 let result = null;
 let analyzed = "";
 let crystals = null;
+let herd = null;
+let herdSort = "alicorn";
 const plans = new Map();
 let tab = "All";
 
@@ -236,24 +238,97 @@ function renderCrystals() {
 		el("p", { className: "hint" }, "Each change is measured on its own against your save. Averages cover all ten calendar cycles. Trades are random, so these are expected values; they ignore heat penalties and unobtainium lost to full storage."));
 }
 
+const HERD = { unicorns: "Unicorns", tears: "Tears", ivory: "Ivory", alicorn: "Alicorns", necrocorn: "Necrocorns", refine: "TC per refine" };
+
+const gain = (lever, key) => (herd.now[key] > 0 ? lever.after[key] / herd.now[key] - 1 : lever.after[key] > 0 ? Infinity : 0);
+
+/* Seconds of production the price is worth, per unit of relative gain: lower is better. */
+const herdCost = (lever) => (gain(lever, herdSort) > 1e-9 && !lever.blocked ? lever.effort / gain(lever, herdSort) : Infinity);
+
+function herdRow(lever) {
+	const how = [el("div", {}, list(lever.prices))];
+	if (lever.capped.length) how.push(planBlock(lever, renderHerd));
+	else if (lever.blocked) how.push(el("div", { className: "bad" }, "No steady source of " + lever.missing.map((n) => herd.titles[n] || n).join(", ")));
+	else how.push(el("div", { className: "sub" }, lever.wait > 0 ? `Wait: ${duration(lever.wait)} (${herd.titles[lever.bottleneck] || lever.bottleneck})` : "Affordable now"));
+	const effects = Object.keys(HERD).map((key) => {
+		const g = gain(lever, key);
+		if (Math.abs(g) < 1e-6) return "";
+		const text = isFinite(g) ? `${g > 0 ? "+" : ""}${+(g * 100).toFixed(2)}%` : "starts";
+		return el("div", { className: g < 0 ? "bad" : "" }, `${HERD[key]} ${text}`);
+	});
+	return el("tr", {},
+		el("td", {}, el("strong", {}, lever.label), lever.count ? el("span", { className: "sub" }, ` (${lever.count})`) : ""),
+		el("td", {}, ...how),
+		el("td", {}, ...effects));
+}
+
+function renderHerd() {
+	const view = $("uniView");
+	const h = herd;
+	if (!h.available) {
+		view.replaceChildren(el("p", { className: "hint" }, "This save has no unicorns yet."));
+		return;
+	}
+	const facts = (heading, ...lines) => el("div", { className: "card" }, el("h2", {}, heading), ...lines.map((l) => el("p", {}, l)));
+	const cards = [
+		facts("Unicorns and tears",
+			`${num(h.now.unicorns)} unicorns an hour, worth ${num(h.now.tears)} tears`,
+			`You have ${num(h.stock.tears)} tears, and unicorns for ${num(h.sacrifice.tears)} more`,
+			`One crystal burned: ${num(h.perBurn.unicorns)} unicorns (${num(h.perBurn.tears)} tears)`),
+		facts("Ivory",
+			`${num(h.now.ivory)} an hour, ${num(h.now.ivoryHunting)} of it from hunting with all catpower`,
+			`You have ${num(h.stock.ivory)}`,
+			`One crystal burned: ${num(h.perBurn.ivory)}`),
+		facts("Alicorns",
+			`${num(h.now.alicorn)} an hour`,
+			`You have ${num(h.stock.alicorn)}, refinable into ${num(h.sacrifice.crystals)} time crystals`,
+			`One crystal burned: ${num(h.perBurn.alicorn)}`),
+		facts("Necrocorns",
+			h.now.necrocorn > 0 ? `One every ${duration(3600 / h.now.necrocorn)} while you hold none` : "None yet: they need alicorns and a Marker",
+			...(h.now.necrocornHeld > 0 && h.now.necrocornHeld !== h.now.necrocorn
+				? [`One every ${duration(3600 / h.now.necrocornHeld)} while you keep one in stock, so spend each at once`] : []),
+			"Burning time crystals makes none: they only grow while time passes normally")
+	];
+	const sorter = el("select", { id: "herdSort" }, ...Object.entries(HERD).map(([value, label]) => el("option", { value }, label)));
+	sorter.value = herdSort;
+	sorter.onchange = () => { herdSort = sorter.value; renderHerd(); };
+	const levers = [...h.levers].sort((a, b) => (herdCost(a) === herdCost(b) ? gain(b, herdSort) - gain(a, herdSort) : herdCost(a) - herdCost(b)));
+	view.replaceChildren(
+		el("div", { className: "cards" }, ...cards),
+		el("div", { className: "row" }, el("h2", {}, "What raises it"), el("label", {}, "Best value for ", sorter)),
+		el("table", {},
+			el("thead", {}, el("tr", {}, el("th", {}, "Buy"), el("th", {}, "Price"), el("th", {}, "Gain per hour"))),
+			el("tbody", { id: "herd" }, ...levers.map(herdRow))),
+		el("p", { className: "hint" }, "Sorted by gain for the production its price costs. Each purchase is measured alone against your save, in the current season and cycle. Random events count at their average; trading is not counted."));
+}
+
+const VIEWS = {
+	buy: { button: "viewBuy", panel: "buyView" },
+	tc: { button: "viewTc", panel: "tcView", call: "timeCrystals", get: () => crystals, set: (v) => { crystals = v; }, render: renderCrystals },
+	uni: { button: "viewUni", panel: "uniView", call: "unicorns", get: () => herd, set: (v) => { herd = v; }, render: renderHerd }
+};
+let currentView = "buy";
+
 async function showView(name) {
-	$("viewBuy").className = name === "buy" ? "active" : "";
-	$("viewTc").className = name === "tc" ? "active" : "";
-	$("buyView").hidden = name !== "buy";
-	$("tcView").hidden = name !== "tc";
-	if (name !== "tc") return;
-	if (!crystals) {
-		$("tcView").replaceChildren(el("p", { className: "hint" }, "Measuring…"));
+	currentView = name;
+	for (const [key, v] of Object.entries(VIEWS)) {
+		$(v.button).className = key === name ? "active" : "";
+		$(v.panel).hidden = key !== name;
+	}
+	const view = VIEWS[name];
+	if (!view.call) return;
+	if (!view.get()) {
+		$(view.panel).replaceChildren(el("p", { className: "hint" }, "Measuring…"));
 		await pause();
 		try {
-			crystals = structuredClone(engine().timeCrystals(analyzed));
+			view.set(structuredClone(engine()[view.call](analyzed)));
 		} catch (e) {
 			console.error(e);
-			$("tcView").replaceChildren(el("p", { className: "bad" }, "Could not evaluate time crystals for this save."));
+			$(view.panel).replaceChildren(el("p", { className: "bad" }, "Could not evaluate this view for this save."));
 			return;
 		}
 	}
-	renderCrystals();
+	view.render();
 }
 
 async function run() {
@@ -268,6 +343,7 @@ async function run() {
 		result = structuredClone(engine().analyze(raw, { weights: store.weights }));
 		analyzed = raw;
 		crystals = null;
+		herd = null;
 		plans.clear();
 		store.save = raw;
 		const s = result.summary;
@@ -276,7 +352,7 @@ async function run() {
 		renderWeights();
 		renderTabs();
 		renderItems();
-		showView($("tcView").hidden ? "buy" : "tc");
+		showView(currentView);
 	} catch (e) {
 		console.error(e);
 		$("error").textContent = "Could not read that save. Make sure you pasted the whole export.";
@@ -305,6 +381,7 @@ async function init() {
 $("run").onclick = run;
 $("viewBuy").onclick = () => showView("buy");
 $("viewTc").onclick = () => showView("tc");
+$("viewUni").onclick = () => showView("uni");
 $("showBlocked").onchange = renderItems;
 $("sort").onchange = renderItems;
 $("file").onchange = async (e) => {
