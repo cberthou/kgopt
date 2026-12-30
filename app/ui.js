@@ -176,11 +176,37 @@ function leverRow(lever, base) {
 		const main = change(average, format), extra = change(festival, format);
 		return el("td", { className: "num" }, main || "—", extra && extra !== main ? el("div", { className: "sub" }, `Redmoon festival ${extra}`) : "");
 	};
+	const loopGain = base.loop && lever.after.loop ? lever.after.loop.perHour - base.loop.perHour : 0;
+	const crystalPrice = (lever.prices || []).find((p) => p.name === "timeCrystal");
+	const loopCell = () => el("td", { className: "num" },
+		Math.abs(loopGain) < 1e-6 * base.loop.perHour ? "—" : (loopGain > 0 ? "+" : "") + num(loopGain),
+		crystalPrice && loopGain > 0 ? el("div", { className: "sub" }, `earns its TC back in ${duration(crystalPrice.val / loopGain * 3600)}`) : "");
 	return el("tr", {},
 		el("td", {}, el("strong", {}, lever.label), lever.count ? el("span", { className: "sub" }, ` (${lever.count})`) : ""),
 		el("td", {}, ...how),
-		cell("returnAverage", "returnFestival", pct),
-		cell("perHourAverage", "perHourFestival", num));
+		cell("returnRound", "returnFestival", pct),
+		cell("perHourAverage", "perHourFestival", num),
+		base.loop ? loopCell() : "");
+}
+
+/* The Redmoon loop as instructions. */
+function loopSteps(t, arrive, short) {
+	const cal = t.calendar, loop = t.now.loop;
+	const limit = t.heat.max - t.heat.perRound;
+	const heatWait = Math.max(0, t.heat.now - limit) / t.heat.coolsPerSecond;
+	const festivals = Math.ceil(short / loop.perHour * 3600 / cal.secondsPerYear - cal.festivalYears);
+	const festival = cal.festivalsPerCycle === 1 ? "Renew the festival each year; it does not run down while you burn."
+		: "Keep a festival running; it does not run down while you burn." +
+			(short && festivals > 0 ? ` Hold ${festivals} more to last until Resource Retrieval.` : "");
+	return [
+		arrive,
+		...(cal.festivals ? [festival] : []),
+		...(t.heat.automated ? [`Turn off Chrono Furnace automation: its free years would take you out of ${cal.redmoonTitle}.`]
+			: [`Leave Chrono Furnace automation off: its free years would take you out of ${cal.redmoonTitle}.`]),
+		`Each time heat is at ${num(limit)} or below, burn ${cal.yearsPerRound} years (x${cal.yearsPerRound - cal.yearsPerCycle}, then x${cal.yearsPerCycle}). ` +
+			`You land on the same ${cal.redmoonTitle} year. ` + (cal.inRedmoon ? `First burn: ${heatWait > 0 ? "in " + duration(heatWait) : "now"}.` : ""),
+		"After each burn, trade your unobtainium to the Leviathans and refine new alicorns. If they are away, wait for them."
+	];
 }
 
 function renderCrystals() {
@@ -190,37 +216,47 @@ function renderCrystals() {
 		view.replaceChildren(el("p", { className: "hint" }, "This save cannot trade with the Leviathans yet."));
 		return;
 	}
-	const now = t.now, cal = t.calendar;
+	const now = t.now, cal = t.calendar, loop = now.loop;
+	const festive = cal.festivals ? " with a festival" : "";
 	const facts = (heading, ...lines) => el("div", { className: "card" }, el("h2", {}, heading), ...lines.map((l) => el("p", {}, l)));
 
 	const cards = [
 		facts("Per crystal burned",
-			`${now.returnAverage.toFixed(3)} come back on average` + (now.returnAverage < 1 ? " — you lose TC by burning" : ""),
+			`${now.returnRound.toFixed(3)} come back over a full ${cal.yearsPerRound}-year round${festive}` + (now.returnRound < 1 ? " — you lose TC by burning" : ""),
+			...(cal.festivals ? [`${now.returnAverage.toFixed(3)} without a festival`] : []),
 			...(now.freeYears ? [`Includes ${num(now.freeYears)} free year per burn from the Chrono Furnace`] : []),
 			...(cal.festivals ? [`${now.returnFestival.toFixed(3)} for the ${cal.yearsPerCycle} years of each ${cal.yearsPerRound} burned in ${cal.redmoonTitle} with a festival`] : [])),
 		facts("Trading normal production",
 			`${num(now.perHourAverage)} TC/hour on average`,
-			`${num(now.perHourFestival)} TC/hour in ${cal.redmoonTitle}${cal.festivals ? " with a festival" : ""}`,
+			`${num(now.perHourFestival)} TC/hour in ${cal.redmoonTitle}${festive}`,
 			`${now.perTrade.toFixed(3)} TC per trade of ${num(now.tradePrice)} unobtainium`),
 		facts("Heat",
 			`${num(t.heat.now)} / ${num(t.heat.max)}: ${t.heat.freeBurns} burns without penalty`,
 			`Cools enough for ${num(t.heat.burnsPerHour)} burns an hour`)
 	];
 
-	if (t.retrieval) {
-		const short = Math.max(0, t.retrieval.price - t.crystals - t.refine);
-		cards.push(facts(`Resource Retrieval #${t.retrieval.level}`,
-			`Costs ${num(t.retrieval.price)} TC. You have ${num(t.crystals)}, plus ${num(t.refine)} from refining ${num(t.alicorns)} alicorns`,
-			short ? `Short ${num(short)} TC: ${duration(short / now.perHourFestival * 3600)} of ${cal.redmoonTitle} trading, ${duration(short / now.perHourAverage * 3600)} of average trading`
-				: "You can buy it now",
-			`Return per burn afterwards: ${t.retrieval.returnAfter.toFixed(3)}`,
-			"Refine last: more Sunspires raise what the alicorns give"));
+	if (loop) {
+		cards.push(facts(`${cal.redmoonTitle} loop`,
+			`About ${num(loop.perHour)} TC/hour, played actively`,
+			`Every ${duration(loop.seconds)}, burn ${num(loop.price)} TC and get about ${num(loop.back)} back`));
 	}
 
-	const steps = [
-		cal.inRedmoon
-			? `You are in ${cal.redmoonTitle} for ${cal.yearsLeft} more year(s).`
-			: `Burn ${cal.yearsToRedmoon} years to reach the start of ${cal.redmoonTitle} (now: ${cal.title}).`,
+	const short = t.retrieval ? Math.max(0, t.retrieval.price - t.crystals - t.refine) : 0;
+	if (t.retrieval) {
+		const gained = loop && t.retrieval.loopAfter ? t.retrieval.loopAfter - loop.perHour : 0;
+		cards.push(facts(`Resource Retrieval #${t.retrieval.level}`,
+			`Costs ${num(t.retrieval.price)} TC. You have ${num(t.crystals)}, plus ${num(t.refine)} from refining ${num(t.alicorns)} alicorns`,
+			short ? `Short ${num(short)} TC: ${loop ? duration(short / loop.perHour * 3600) + " of the loop, " : ""}${duration(short / now.perHourFestival * 3600)} of ${cal.redmoonTitle} trading, ${duration(short / now.perHourAverage * 3600)} of average trading`
+				: "You can buy it now",
+			`Return per burn afterwards: ${t.retrieval.returnAfter.toFixed(3)}`,
+			...(gained > 0 ? [`Adds ${num(gained)} TC/hour to the loop: pays for itself in ${duration(t.retrieval.price / gained * 3600)}`] : []),
+			...(loop ? [] : ["Refine last: more Sunspires raise what the alicorns give"])));
+	}
+
+	const arrive = cal.inRedmoon ? `You are in ${cal.redmoonTitle} for ${cal.yearsLeft} more year(s).`
+		: `Burn ${cal.yearsToRedmoon} years to reach the start of ${cal.redmoonTitle} (now: ${cal.title}).`;
+	const steps = loop ? loopSteps(t, arrive, short) : [
+		arrive,
 		...(cal.festivals ? [`Hold ${cal.festivalsPerCycle} festival(s) there. Festival time does not run down while you burn.`] : []),
 		"Trade with the Leviathans before storage fills.",
 		`When ${cal.redmoonTitle} ends, burn ${cal.yearsPerRound - cal.yearsPerCycle} years to the next one, waiting for heat if needed.`
@@ -229,13 +265,13 @@ function renderCrystals() {
 	view.replaceChildren(
 		t.leviathansHere ? "" : el("p", { className: "bad" }, "The Leviathans are not visiting in this save. Figures assume they are."),
 		el("div", { className: "cards" }, ...cards),
-		el("h2", {}, "Routine"),
+		el("h2", {}, loop ? `Routine: loop ${cal.redmoonTitle}` : "Routine"),
 		el("ol", {}, ...steps.map((s) => el("li", {}, s))),
 		el("h2", {}, "What raises it"),
 		el("table", {},
-			el("thead", {}, el("tr", {}, el("th", {}, "Change"), el("th", {}, "Price"), el("th", { className: "num" }, "Return per burn"), el("th", { className: "num" }, "TC per hour"))),
+			el("thead", {}, el("tr", {}, el("th", {}, "Change"), el("th", {}, "Price"), el("th", { className: "num" }, "Return per burn"), el("th", { className: "num" }, "Trading TC per hour"), loop ? el("th", { className: "num" }, "Loop TC per hour") : "")),
 			el("tbody", { id: "levers" }, ...t.levers.map((l) => leverRow(l, now)))),
-		el("p", { className: "hint" }, "Each change is measured on its own against your save. Averages cover all ten calendar cycles. Trades are random, so these are expected values; they ignore heat penalties and unobtainium lost to full storage."));
+		el("p", { className: "hint" }, "Each change is measured on its own against your save. Averages cover all ten calendar cycles. The loop assumes you burn and trade promptly. Trades are random, so these are expected values; they ignore heat penalties and unobtainium lost to full storage."));
 }
 
 const HERD = { unicorns: "Unicorns", tears: "Tears", ivory: "Ivory", alicorn: "Alicorns", necrocorn: "Necrocorns", refine: "TC per refine" };

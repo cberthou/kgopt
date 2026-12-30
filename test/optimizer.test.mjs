@@ -186,6 +186,9 @@ test("time crystals: furnace automation adds the predicted free years", async ()
 		furnace.heat = 0;
 		furnace.isAutomationEnabled = false;
 		game.time.heat = 0;
+		// at 10 heat a burn, 3 furnaces without boilers cannot hold a full round: no Redmoon loop, so automation is worth it
+		game.challenges.getChallenge("1000Years").researched = false;
+		game.time.getCFU("timeBoiler").val = game.time.getCFU("timeBoiler").on = 0;
 		const off = JSON.stringify(game.save());
 		const lever = frame.kgopt.timeCrystals(off).levers.find((l) => l.label.includes("automation"));
 		core.loadSave(off);
@@ -201,11 +204,75 @@ test("time crystals: furnace automation adds the predicted free years", async ()
 	assert.ok(Math.abs(predicted - actual) <= 0.03, `predicted ${predicted} free years per burn, got ${actual}`);
 });
 
+test("time crystals: the Redmoon loop earns what playing it earns", async () => {
+	const raw = await crystalSave(0);
+	const [view, small, cycleKept, played] = await page.evaluate((r) => {
+		const frame = document.querySelector("#engine").contentWindow;
+		const core = frame.kgcore, game = frame.gamePage, cal = game.calendar;
+		core.loadSave(r);
+		core.settle();
+		game.challenges.getChallenge("1000Years").researched = false;
+		game.time.getCFU("timeBoiler").val = game.time.getCFU("timeBoiler").on = 0;
+		const furnace = game.time.getCFU("blastFurnace");
+		furnace.val = furnace.on = 3;
+		const small = frame.kgopt.timeCrystals(JSON.stringify(game.save())).now.loop;
+		core.loadSave(r);
+		core.settle();
+		game.challenges.getChallenge("1000Years").researched = false;
+		game.time.getCFU("timeBoiler").val = game.time.getCFU("timeBoiler").on = 0;
+		furnace.val = furnace.on = 13;
+		furnace.isAutomationEnabled = false;
+		const retrieval = game.time.getCFU("ressourceRetrieval");
+		retrieval.val = retrieval.on = 60;
+		game.space.getBuilding("moonOutpost").val = game.space.getBuilding("moonOutpost").on = 60;
+		game.prestige.getPerk("numeromancy").researched = true;
+		cal.cycle = cal.cycles.findIndex((c) => c.name === "redmoon");
+		cal.cycleYear = cal.season = cal.day = 0;
+		cal.festivalDays = 4000;
+		game.time.heat = 0;
+		const save = JSON.stringify(game.save());
+		const view = structuredClone(frame.kgopt.timeCrystals(save));
+		const loop = view.now.loop;
+		if (!loop) return [view, small];
+
+		core.loadSave(save);
+		core.settle();
+		const rand = game.rand;
+		game.rand = (n) => n - 1; // no random events
+		const unob = game.resPool.get("unobtainium"), alicorn = game.resPool.get("alicorn");
+		const refine = 1 + game.getEffect("tcRefineRatio");
+		const rounds = 2, start = [cal.cycle, cal.cycleYear];
+		let earned = 0;
+		const collect = () => {
+			earned += unob.value / view.now.tradePrice * view.now.perTrade + alicorn.value / 25 * refine;
+			unob.value = alicorn.value = 0;
+		};
+		unob.value = alicorn.value = 0;
+		for (let i = 0; i < rounds; i++) {
+			for (let n = 0; n < loop.seconds * game.ticksPerSecond; n++) { game.updateModel(); cal.tick(); }
+			collect();
+			earned -= loop.price;
+			game.time.shatter(cal.yearsPerCycle * 10);
+			collect();
+		}
+		game.rand = rand;
+		return [view, small, cal.cycle === start[0] && cal.cycleYear === start[1], earned / (rounds * loop.seconds) * 3600];
+	}, raw);
+	assert.equal(small, null, "a round must fit under the heat limit");
+	assert.ok(view.now.loop, "no loop found");
+	assert.ok(cycleKept, "a round must land on the same Redmoon year");
+	assert.ok(Math.abs(view.now.loop.perHour - played) <= 0.05 * played, `predicted ${view.now.loop.perHour}, played ${played}`);
+	assert.ok(view.now.returnRound > view.now.returnAverage, "the festival must count");
+	assert.equal(view.levers.find((l) => l.label.includes("automation")), undefined);
+	const furnace = view.levers.find((l) => l.id === "blastFurnace");
+	assert.ok(furnace.after.loop.perHour > view.now.loop.perHour);
+});
+
 test("time crystals: free changes are listed and measured", async () => {
 	const raw = await crystalSave(2);
 	const result = await page.evaluate((r) => structuredClone(document.querySelector("#engine").contentWindow.kgopt.timeCrystals(r)), raw);
 	const engineers = result.levers.find((l) => l.free && l.label.includes("engineers"));
-	assert.ok(engineers.after.returnAverage > result.now.returnAverage);
+	assert.ok(engineers.after.returnRound > result.now.returnRound);
 	assert.ok(engineers.after.perHourAverage > result.now.perHourAverage);
 	// retrieval changes what burning returns, not what normal play earns
 	const retrieval = result.levers.find((l) => l.id === "ressourceRetrieval");

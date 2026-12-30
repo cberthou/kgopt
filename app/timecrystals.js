@@ -31,8 +31,18 @@ function engineersEatPerTick(game){
 	return price ? game.workshop.getEffectEngineer(craft.name, false) * price.val : 0;
 }
 
+function heatPerBurn(game){
+	return game.challenges.getChallenge("1000Years").researched ? 5 : 10;
+}
+
+/* Burning a whole round of cycles needs that much heat to fit under the limit, or the price goes up. */
+function roundHeat(game){
+	return game.calendar.yearsPerCycle * CYCLES * heatPerBurn(game);
+}
+
 /*
  * return* is time crystals back per crystal burned (before heat penalties).
+ * returnRound covers a full round with a festival running: burned years do not use up festival days.
  * perHour* is time crystals from trading what normal play produces.
  */
 function model(){
@@ -41,10 +51,12 @@ function model(){
 	var sell = race.sells.filter(function(s){ return s.name === "timeCrystal"; })[0];
 	var ratio = 1 + diplomacy.getTradeRatio() + diplomacy.calculateTradeBonusFromPolicies(race.name, game) +
 		game.challenges.getChallenge("pacifism").getTradeBonusEffect(game);
-	var split = diplomacy.calculateFailedNormalBonusTrades(diplomacy.getFinalStanding(race), 1e6, 0);
+	// average outcome: bad standing makes that share of trades fail, good standing gives that share 25% more
+	var standing = diplomacy.getFinalStanding(race);
+	var outcome = standing < 0 ? 1 + standing : 1 + 0.25 * Math.min(standing, 1);
 	var volume = diplomacy.getTradeVolume();
 	var perTrade = sell.value * diplomacy.getResourceTradeChance(sell, race) * ratio * (1 + race.energy * 0.02) *
-		volume * (split.normal + 1.25 * split.bonus) / 1e6;
+		volume * outcome;
 	var tradePrice = race.buys[0].val * volume;
 
 	var ticksPerYear = cal.ticksPerDay * cal.daysPerSeason * cal.seasonsPerYear;
@@ -60,13 +72,38 @@ function model(){
 	 * spends each 100 on a year that costs no crystal and makes no new heat.
 	 */
 	var furnace = game.time.getCFU("blastFurnace");
-	var heatPerBurn = game.challenges.getChallenge("1000Years").researched ? 5 : 10;
 	var freeYears = furnace.val && furnace.isAutomationEnabled ?
-		heatPerBurn * (1 + game.getEffect("heatEfficiency")) / 100 : 0;
+		heatPerBurn(game) * (1 + game.getEffect("heatEfficiency")) / 100 : 0;
 
 	function back(y){
 		var unobtainium = Math.max(0, y.unobtainium * skipped - eaten);
 		return (unobtainium / tradePrice * perTrade + y.alicorn * skipped / ALICORNS_PER_REFINE * refine) / burnPrice * (1 + freeYears);
+	}
+	/*
+	 * Burning a full round lands on the first day of the same calendar year, so one can live in
+	 * Redmoon and burn a round each time enough heat has cooled. Assumes furnace automation is off,
+	 * since its free years would leave Redmoon.
+	 */
+	function redmoonLoop(round, festive){
+		var years = cal.yearsPerCycle * CYCLES;
+		var interval = roundHeat(game) / game.getEffect("heatPerTick");
+		if (roundHeat(game) > game.getEffect("heatMax") || interval > ticksPerYear * cal.yearsPerCycle) { return null; }
+		// the days already lived this year are not skipped
+		var lived = interval < ticksPerYear ? interval / ticksPerYear : 0.5;
+		var skippedUnobtainium = Math.max(0, round.unobtainium * skipped - eaten) * years - Math.max(0, festive.unobtainium * skipped - eaten) * lived;
+		var skippedAlicorns = (round.alicorn * years - festive.alicorn * lived) * skipped;
+		var toCrystals = function(unobtainium, alicorns){
+			return unobtainium / tradePrice * perTrade + alicorns / ALICORNS_PER_REFINE * refine;
+		};
+		// anything over the storage cap is lost before it can be traded
+		var burned = toCrystals(Math.min(skippedUnobtainium, game.resPool.get("unobtainium").maxValue), skippedAlicorns);
+		var living = toCrystals(Math.max(0, festive.unobtainium - eatenPerTick) * interval, festive.alicorn * interval);
+		var price = years * burnPrice;
+		if (burned <= price) { return null; }
+		return {
+			perHour: (living + burned - price) * game.ticksPerSecond * 3600 / interval,
+			seconds: interval / game.ticksPerSecond, price: price, back: burned
+		};
 	}
 	function hourly(perTick){
 		return Math.max(0, perTick - eatenPerTick) * game.ticksPerSecond * 3600 / tradePrice * perTrade;
@@ -74,11 +111,14 @@ function model(){
 
 	var cycle = cal.cycle, festivalDays = cal.festivalDays;
 	var festivals = game.prestige.getPerk("numeromancy").researched;
-	var average = {unobtainium: 0, alicorn: 0};
+	var average = {unobtainium: 0, alicorn: 0}, round = {unobtainium: 0, alicorn: 0};
 	for (var i = 0; i < CYCLES; i++){
 		var y = inCycle(game, i, false);
 		average.unobtainium += y.unobtainium / CYCLES;
 		average.alicorn += y.alicorn / CYCLES;
+		var f = inCycle(game, i, festivals);
+		round.unobtainium += f.unobtainium / CYCLES;
+		round.alicorn += f.alicorn / CYCLES;
 	}
 	var redmoon = inCycle(game, redmoonIndex(game), false);
 	var festive = inCycle(game, redmoonIndex(game), festivals);
@@ -89,13 +129,13 @@ function model(){
 
 	return {
 		perTrade: perTrade, tradePrice: tradePrice, engineersEat: eaten, freeYears: freeYears,
-		returnAverage: back(average), returnFestival: back(festive),
+		returnAverage: back(average), returnRound: back(round), loop: redmoonLoop(round, festive), returnFestival: back(festive),
 		perHourAverage: hourly(average.unobtainium), perHourRedmoon: hourly(redmoon.unobtainium), perHourFestival: hourly(festive.unobtainium)
 	};
 }
 
 /* Changes that cost no production: each is applied to the loaded game, then measured. */
-function freeChanges(){
+function freeChanges(loop){
 	var game = core.game(), out = [];
 	var leader = game.village.leader;
 	var merchant = game.village.sim.kittens.filter(function(k){ return k.trait && k.trait.name === "merchant"; })
@@ -120,7 +160,8 @@ function freeChanges(){
 		});
 	}
 	var furnace = game.time.getCFU("blastFurnace");
-	if (furnace.val && !furnace.isAutomationEnabled){
+	// in a Redmoon loop its free years do harm: they move the calendar out of Redmoon
+	if (furnace.val && !furnace.isAutomationEnabled && !loop){
 		out.push({
 			label: "Turn on Chrono Furnace automation",
 			detail: "Stored heat becomes free skipped years",
@@ -148,9 +189,9 @@ function freeChanges(){
 }
 
 function changed(a, b){
-	return ["returnAverage", "returnFestival", "perHourAverage", "perHourFestival"].some(function(key){
-		return Math.abs(a[key] - b[key]) > 1e-6 * Math.max(1, Math.abs(a[key]));
-	});
+	var differs = function(x, y){ return Math.abs(x - y) > 1e-6 * Math.max(1, Math.abs(x)); };
+	return ["returnRound", "returnFestival", "perHourAverage", "perHourFestival"].some(function(key){ return differs(a[key], b[key]); }) ||
+		differs(a.loop ? a.loop.perHour : 0, b.loop ? b.loop.perHour : 0);
 }
 
 function timeCrystals(raw){
@@ -164,7 +205,6 @@ function timeCrystals(raw){
 
 	var redmoon = redmoonIndex(game);
 	var ticksPerHour = game.ticksPerSecond * 3600;
-	var heatPerBurn = game.challenges.getChallenge("1000Years").researched ? 5 : 10;
 	var heatPerTick = game.getEffect("heatPerTick");
 	var alicorns = game.resPool.get("alicorn").value;
 	var out = {
@@ -175,21 +215,24 @@ function timeCrystals(raw){
 		leviathansHere: !!game.diplomacy.get("leviathans").unlocked,
 		unobtainium: {value: game.resPool.get("unobtainium").value, max: game.resPool.get("unobtainium").maxValue},
 		heat: {
-			now: game.time.heat, max: game.getEffect("heatMax"), perBurn: heatPerBurn,
-			freeBurns: Math.max(0, Math.floor((game.getEffect("heatMax") - game.time.heat) / heatPerBurn)),
-			burnsPerHour: heatPerTick * ticksPerHour / heatPerBurn
+			now: game.time.heat, max: game.getEffect("heatMax"), perBurn: heatPerBurn(game), perRound: roundHeat(game),
+			coolsPerSecond: heatPerTick * game.ticksPerSecond,
+			automated: !!(game.time.getCFU("blastFurnace").val && game.time.getCFU("blastFurnace").isAutomationEnabled),
+			freeBurns: Math.max(0, Math.floor((game.getEffect("heatMax") - game.time.heat) / heatPerBurn(game))),
+			burnsPerHour: heatPerTick * ticksPerHour / heatPerBurn(game)
 		},
 		calendar: {
 			year: cal.year, title: cal.cycles[cal.cycle].title, redmoonTitle: cal.cycles[redmoon].title,
 			inRedmoon: cal.cycle === redmoon, yearsLeft: cal.yearsPerCycle - cal.cycleYear,
 			yearsToRedmoon: ((redmoon - cal.cycle + CYCLES) % CYCLES || CYCLES) * cal.yearsPerCycle - cal.cycleYear,
 			yearsPerCycle: cal.yearsPerCycle, yearsPerRound: cal.yearsPerCycle * CYCLES,
+			festivalYears: cal.festivalDays / (cal.daysPerSeason * cal.seasonsPerYear),
+			secondsPerYear: cal.ticksPerDay * cal.daysPerSeason * cal.seasonsPerYear / game.ticksPerSecond,
 			festivals: game.prestige.getPerk("numeromancy").researched,
 			festivalsPerCycle: game.prestige.getPerk("carnivals").researched ? cal.yearsPerCycle : 1
 		}
 	};
 
-	var free = freeChanges();
 	var list = core.candidates();
 	var ctx = core.context();
 	ctx.caps = core.caps();
@@ -201,6 +244,7 @@ function timeCrystals(raw){
 		c.missing = k.missing;
 	});
 	var base = out.now = model();
+	var free = freeChanges(base.loop);
 
 	var levers = [];
 	free.forEach(function(change){
@@ -216,7 +260,7 @@ function timeCrystals(raw){
 		var after = model();
 		if (c.id === "ressourceRetrieval"){
 			var price = c.prices.filter(function(p){ return p.name === "timeCrystal"; })[0];
-			if (price) { out.retrieval = {level: c.count + 1, price: price.val, returnAfter: after.returnAverage}; }
+			if (price) { out.retrieval = {level: c.count + 1, price: price.val, returnAfter: after.returnRound, loopAfter: after.loop && after.loop.perHour}; }
 		}
 		if (changed(base, after)){
 			levers.push({
@@ -228,7 +272,8 @@ function timeCrystals(raw){
 	core.loadSave(raw);
 
 	levers.sort(function(a, b){
-		return (b.free - a.free) || (b.after.returnAverage - a.after.returnAverage) || (b.after.perHourAverage - a.after.perHourAverage);
+		return (b.free - a.free) || ((b.after.loop ? b.after.loop.perHour : 0) - (a.after.loop ? a.after.loop.perHour : 0)) ||
+			(b.after.returnRound - a.after.returnRound) || (b.after.perHourAverage - a.after.perHourAverage);
 	});
 	out.levers = levers;
 	var titles = {};

@@ -25,9 +25,10 @@ The game's own code runs in a hidden frame and loads your save, so prices and pr
 
 The second view answers "how close am I to burning crystals for free?":
 
-- **Return per burn**: crystals you get back by trading the unobtainium and refining the alicorns that one skipped year produces, plus the free years Chrono Furnace automation adds.
+- **Return per burn**, over a full round with a festival running: crystals you get back by trading the unobtainium and refining the alicorns that one skipped year produces, plus the free years Chrono Furnace automation adds.
+- **Redmoon loop**: burning a full 50-year round lands on the same Redmoon year without using festival days. If your heat limit fits a round and burning is profitable, the view shows what repeating it earns per hour and how to do it.
 - **Trading income**: crystals per hour from normal production, on average and during Redmoon with a festival.
-- **What raises it**: your merchant leader, engineers on eludium, furnace automation, necrocorns and every purchase that moves either figure, each measured on its own.
+- **What raises it**: your merchant leader, engineers on eludium, furnace automation (hidden when the loop applies, as its free years would leave Redmoon), necrocorns and every purchase that moves one of these, each measured on its own.
 
 ## Unicorns
 
