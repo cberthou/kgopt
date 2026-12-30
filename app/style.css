@@ -46,4 +46,6 @@ button.small { font-size: 12px; padding: 3px 8px; margin-top: 4px; }
 	td:nth-child(3)::before { content: "Wait: "; color: var(--sub); }
 	td:nth-child(4)::before { content: "Payback: "; color: var(--sub); }
 	td.num div { display: inline; margin-left: 6px; }
+	.creed td:nth-child(3)::before { content: none; }
+	.creed td:nth-child(4)::before { content: "TC over 24h: "; }
 }

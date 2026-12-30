@@ -194,14 +194,16 @@ function changed(a, b){
 		differs(a.loop ? a.loop.perHour : 0, b.loop ? b.loop.perHour : 0);
 }
 
+function available(){
+	var game = core.game(), race = game.diplomacy.get("leviathans");
+	return !!(game.resPool.get("timeCrystal").unlocked && (race.unlocked || race.energy || game.resPool.get("unobtainium").value));
+}
+
 function timeCrystals(raw){
 	core.loadSave(raw);
 	core.settle();
 	var game = core.game(), cal = game.calendar;
-	if (!game.resPool.get("timeCrystal").unlocked || !game.diplomacy.get("leviathans").unlocked && !game.diplomacy.get("leviathans").energy &&
-			!game.resPool.get("unobtainium").value){
-		return {available: false};
-	}
+	if (!available()) { return {available: false}; }
 
 	var redmoon = redmoonIndex(game);
 	var ticksPerHour = game.ticksPerSecond * 3600;
@@ -282,5 +284,8 @@ function timeCrystals(raw){
 	return out;
 }
 
+// shared with religion.js
+core.crystalsAvailable = available;
+core.crystalModel = model;
 window.kgopt.timeCrystals = timeCrystals;
 })();

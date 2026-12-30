@@ -38,6 +38,16 @@ The third view covers unicorns, tears, ivory, alicorns and necrocorns:
 - **Per crystal burned**: what one skipped year brings in the current season and cycle. Necrocorns do not grow during skipped years.
 - **What raises it**: every purchase that moves one of these, sorted by gain for the production its price costs.
 
+## Religion
+
+The fourth view covers the religion tab:
+
+- **What to buy**: every upgrade, grouped by the resource it is paid in, best gain in time crystals first. A day of play counts the extra necrocorns fed to the Leviathans.
+- **Markers**: how many earn back their unobtainium within 12 hours of play.
+- **Relics**: what space beacons make, how many Black Pyramids to add before sorrow storage stops you, and when the next hashrate level arrives.
+- **Ivory**: what burning a full round brings, compared with hunting.
+- **Faith**: whether adoring is worth it now, and how far the next transcendence tier is.
+
 ## Unlock plans
 
 A purchase blocked by storage has a **Plan the unlock** button. It buys whatever raises that cap most cheaply until the price fits, and lists the total cost and crafts. It is a greedy search, so a cheaper combination may exist.

@@ -97,6 +97,22 @@ function caps(){
 	return out;
 }
 
+/* Some space buildings (space beacon relics, hashrate level) only set their effects when a tick runs their action. */
+function updateSpaceEffects(){
+	var gflops = game.resPool.get("gflops"), hashrates = game.resPool.get("hashrates");
+	var had = [gflops.value, hashrates.value];
+	game.space.planets.forEach(function(planet){
+		planet.buildings.forEach(function(b){
+			if (!b.action || !b.val) { return; }
+			b.action(b, game);
+			game.calendar.cycleEffectsBasics(b.effects, b.name);
+		});
+	});
+	// entanglers also burn gflops: this is not a tick, so put them back
+	gflops.value = had[0];
+	hashrates.value = had[1];
+}
+
 /* Bring the loaded game to the state a running one is in. Baseline and purchases must both go through this. */
 function settle(){
 	// twice: some caps depend on values the first pass only just computed
@@ -114,6 +130,7 @@ function settle(){
 		game.resPool.updateMaxValueAll();
 		// converters (smelter, calciner...) only set their effects when a tick runs their action
 		game.bld.update();
+		updateSpaceEffects();
 		game.updateCaches();
 	}
 }
@@ -352,6 +369,9 @@ function context(){
 	if (game.religionTab.visible && zigguratsOn > 0){
 		// unicorn sacrifice behaves like a craft
 		recipes.tears = {yield: zigguratsOn, prices: [{name: "unicorns", val: 2500}]};
+	}
+	if (game.religionTab.visible && game.religion.getZU("blackPyramid").unlocked){
+		recipes.sorrow = {yield: 1, prices: [{name: "tears", val: 10000}]};
 	}
 	return {
 		rates: rates(),

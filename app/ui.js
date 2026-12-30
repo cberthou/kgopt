@@ -12,6 +12,7 @@ let result = null;
 let analyzed = "";
 let crystals = null;
 let herd = null;
+let creed = null; // religion view
 let herdSort = "alicorn";
 const plans = new Map();
 let tab = "All";
@@ -338,10 +339,85 @@ function renderHerd() {
 		el("p", { className: "hint" }, "Sorted by gain for the production its price costs. Each purchase is measured alone against your save, in the current season and cycle. Random events count at their average; trading is not counted."));
 }
 
+const CREED = { crystals: "TC", necrocorn: "Necrocorns", relic: "Relics", unicorns: "Unicorns", ivory: "Ivory", alicorn: "Alicorns" };
+const PAID_IN = {
+	necrocorn: "Paid in necrocorns", relic: "Paid in relics", ivory: "Paid in ivory",
+	unobtainium: "Paid in unobtainium", faith: "Paid in faith", other: "Other"
+};
+
+function creedRow(item, best) {
+	const how = [el("div", {}, list(item.prices))];
+	if (item.capped.length) how.push(planBlock(item, renderCreed));
+	else if (item.missing.length) how.push(el("div", { className: "bad" }, "No steady source of " + item.missing.map((n) => creed.titles[n] || n).join(", ")));
+	else how.push(el("div", { className: "sub" }, item.wait > 0 ? `Wait: ${duration(item.wait)} (${creed.titles[item.bottleneck] || item.bottleneck})` : "Affordable now"));
+	const effects = Object.keys(CREED).map((key) => {
+		const was = creed.now[key], is = item.after[key], g = was > 0 ? is / was - 1 : is > 0 ? Infinity : 0;
+		if (Math.abs(g) < 5e-5) return "";
+		return el("div", { className: g < 0 ? "bad" : "" }, `${CREED[key]} ${isFinite(g) ? `${g > 0 ? "+" : ""}${+(g * 100).toFixed(2)}%` : "starts"}`);
+	});
+	return el("tr", {},
+		el("td", {}, el("strong", {}, item.label), item.count ? el("span", { className: "sub" }, ` (${item.count})`) : "", best ? el("div", { className: "sub" }, "Best use") : ""),
+		el("td", {}, ...how),
+		el("td", {}, ...(effects.some(Boolean) ? effects : ["—"])),
+		el("td", { className: "num" }, item.day > 0.05 ? "+" + num(item.day) : "—"));
+}
+
+function renderCreed() {
+	const view = $("relView");
+	const c = creed;
+	if (!c.available) {
+		view.replaceChildren(el("p", { className: "hint" }, "This save has no religion upgrades yet."));
+		return;
+	}
+	const facts = (heading, ...lines) => el("div", { className: "card" }, el("h2", {}, heading), ...lines.filter(Boolean).map((l) => el("p", {}, l)));
+	const percent = (v) => `${v > 0 ? "+" : ""}${+(v * 100).toFixed(1)}%`;
+	const cards = [];
+	if (c.now.necrocorn > 0) {
+		const m = c.markers;
+		cards.push(facts("Necrocorns and Markers",
+			`One necrocorn every ${duration(3600 / c.now.necrocorn)} of normal play. Burned years make none.`,
+			c.necrocorns.worth > 0 && `Feed each to the Leviathans at once: it adds ${num(c.necrocorns.worth)} TC/hour for good, and holding one slows the next`,
+			m && m.count > 0 && `Buy ${m.count} Marker${m.count > 1 ? "s" : ""}: each earns back its unobtainium within ${m.within}h of play. Then one necrocorn every ${duration(3600 / m.necrocorn)}, for ${num(m.unobtainium)} unobtainium`,
+			m && `The next Marker pays back in ${duration(m.next.payback * 3600)}`));
+	}
+	if (c.now.relic > 0) {
+		const p = c.pyramids, h = c.hashrate;
+		cards.push(facts("Relics",
+			`${num(c.now.relic)} an hour from space beacons. Burned years make none; trades add a few more`,
+			p && p.count > 0 && `Buy ${p.count} Black Pyramid${p.count > 1 ? "s" : ""}: ${num(p.relic)} relics an hour (${percent(p.relic / c.now.relic - 1)}) for ${num(p.unobtainium)} unobtainium and ${num(p.sorrow)} sorrow. Refill sorrow between them by trading with the Leviathans or refining tears`,
+			p && p.stop && `${p.count ? "After that" : "The next Black Pyramid"} needs more ${c.titles[p.stop]} than you can hold`,
+			h && `Hashrate level ${h.level} in ${duration(h.seconds)} of normal play: ${percent(h.gain)} relics`));
+	}
+	const i = c.ivory;
+	if (i.perHour > 0) {
+		cards.push(facts("Ivory",
+			`${num(i.perHour)} an hour, if you hunt with all catpower`,
+			i.perRound > 0 && `Burning ${i.years} years brings ${num(i.perRound)}` + (i.perHunt > 0 ? `, as much as ${num(i.perRound / i.perHunt)} hunts with full catpower` : "")));
+	}
+	const f = c.faith;
+	if (f) {
+		const a = f.adore, t = f.transcend;
+		cards.push(facts("Faith",
+			isFinite(f.barSeconds) && `Faith fills in ${duration(f.barSeconds)}: praise before it is full`,
+			`${a.worth ? "Adore now" : "Do not adore yet"}: praise becomes ${percent(a.praise).replace("+", "")} stronger, and until worship is back unicorns change by ${percent(a.unicorns)}, ivory by ${percent(a.ivory)}`,
+			t && (t.ready ? `Transcend now: tier ${f.tier + 1} is ready` : `Transcendence tier ${f.tier + 1}: ${(t.progress * 100).toFixed(1)}% there`)));
+	}
+	view.replaceChildren(
+		el("div", { className: "cards" }, ...cards),
+		...c.groups.flatMap((g) => [
+			el("h2", {}, PAID_IN[g.currency]),
+			el("table", { className: "creed" },
+				el("thead", {}, el("tr", {}, el("th", {}, "Buy"), el("th", {}, "Price"), el("th", {}, "Gain per hour"), el("th", { className: "num" }, "TC over 24h"))),
+				el("tbody", {}, ...g.items.map((item, n) => creedRow(item, n === 0 && g.items.length > 1 && item.day > 0.05 && g.currency !== "unobtainium"))))]),
+		el("p", { className: "hint" }, "Within a table, the best gain in time crystals for its price comes first, then the best gain in unicorns. "
+			+ "TC over 24h is a day of active play, counting extra necrocorns fed to the Leviathans, before the price. Each upgrade is measured alone against your save; — means it changes none of these, only things like storage or crafting."));
+}
+
 const VIEWS = {
 	buy: { button: "viewBuy", panel: "buyView" },
 	tc: { button: "viewTc", panel: "tcView", call: "timeCrystals", get: () => crystals, set: (v) => { crystals = v; }, render: renderCrystals },
-	uni: { button: "viewUni", panel: "uniView", call: "unicorns", get: () => herd, set: (v) => { herd = v; }, render: renderHerd }
+	uni: { button: "viewUni", panel: "uniView", call: "unicorns", get: () => herd, set: (v) => { herd = v; }, render: renderHerd },
+	rel: { button: "viewRel", panel: "relView", call: "religion", get: () => creed, set: (v) => { creed = v; }, render: renderCreed }
 };
 let currentView = "buy";
 
@@ -380,6 +456,7 @@ async function run() {
 		analyzed = raw;
 		crystals = null;
 		herd = null;
+		creed = null;
 		plans.clear();
 		store.save = raw;
 		const s = result.summary;
@@ -418,6 +495,7 @@ $("run").onclick = run;
 $("viewBuy").onclick = () => showView("buy");
 $("viewTc").onclick = () => showView("tc");
 $("viewUni").onclick = () => showView("uni");
+$("viewRel").onclick = () => showView("rel");
 $("showBlocked").onchange = renderItems;
 $("sort").onchange = renderItems;
 $("file").onchange = async (e) => {

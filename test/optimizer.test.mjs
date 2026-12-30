@@ -368,6 +368,96 @@ test("UI shows the unicorn view", async () => {
 	await page.waitForSelector("#uniView p");
 });
 
+/* A late-game save with working relic stations, hashrates and a stock of alicorns. */
+const religionSave = () => page.evaluate((r) => {
+	const frame = document.querySelector("#engine").contentWindow;
+	const core = frame.kgcore, game = frame.gamePage;
+	core.loadSave(r);
+	core.settle();
+	const set = (meta, val) => { meta.val = meta.on = val; meta.unlocked = true; };
+	game.calendar.day = 10; // the fixture is in a temporal paradox, which stops all income
+	const kairo = game.space.getPlanet("kairo");
+	kairo.unlocked = kairo.reached = true;
+	set(game.space.getBuilding("spaceBeacon"), 25);
+	set(game.space.getBuilding("entangler"), 4);
+	game.workshop.get("relicStation").researched = true;
+	for (const [name, val] of [["blackPyramid", 8], ["marker", 10], ["sunspire", 10], ["unicornUtopia", 10]]) set(game.religion.getZU(name), val);
+	set(game.bld.get("ziggurat"), 20);
+	for (const [name, val] of [["blackNexus", 10], ["blackCore", 14]]) set(game.religion.getTU(name), val);
+	game.resPool.get("alicorn").value = 100;
+	game.resPool.get("alicorn").unlocked = true;
+	game.resPool.get("hashrates").value = 4870;
+	game.resPool.get("gflops").value = 1000;
+	core.settle();
+	game.resPool.get("sorrow").value = game.resPool.get("sorrow").maxValue;
+	return JSON.stringify(game.save());
+}, lateGame);
+
+test("relics: the beacon rate matches the game running its own ticks", async () => {
+	const raw = await religionSave();
+	const [rate, live, relicItem, hashesBefore, hashesAfter] = await page.evaluate((r) => {
+		const frame = document.querySelector("#engine").contentWindow;
+		const core = frame.kgcore, game = frame.gamePage;
+		const items = frame.kgopt.analyze(r, {}).items;
+		core.loadSave(r);
+		const hashesBefore = game.resPool.get("hashrates").value;
+		core.settle();
+		const hashesAfter = game.resPool.get("hashrates").value;
+		const rate = core.rates().relic, relic = game.resPool.get("relic");
+		const days = 20, start = relic.value;
+		for (let i = 0; i < days * game.calendar.ticksPerDay; i++) { game.updateModel(); game.calendar.tick(); }
+		return [rate, (relic.value - start) / (days * game.calendar.ticksPerDay / game.ticksPerSecond),
+			items.filter((i) => i.prices.some((p) => p.name === "relic")).map((i) => i.missing), hashesBefore, hashesAfter];
+	}, raw);
+	assert.ok(rate > 0, "no relic source");
+	assert.ok(Math.abs(rate - live) <= 0.06 * live, `rate ${rate}, live ${live}`);
+	assert.ok(relicItem.length > 0 && relicItem.every((m) => !m.includes("relic")));
+	assert.equal(hashesAfter, hashesBefore, "measuring must not spend gflops");
+});
+
+test("religion view: plans and gains match buying things in the game", async () => {
+	const raw = await religionSave();
+	const [view, pyramids, necrocorn, after] = await page.evaluate((r) => {
+		const frame = document.querySelector("#engine").contentWindow;
+		const core = frame.kgcore, game = frame.gamePage;
+		const view = structuredClone(frame.kgopt.religion(r));
+		const after = structuredClone(core.context().rates.relic); // the save is loaded again afterwards
+		const buy = (name, count) => {
+			core.loadSave(r);
+			const meta = game.religion.getZU(name);
+			meta.val += count;
+			meta.on += count;
+			game.upgrade({ zigguratUpgrades: [name] });
+			for (let i = 0; i < 20; i++) game.updateModel();
+		};
+		buy("blackPyramid", view.pyramids.count);
+		const pyramids = game.getEffect("relicPerDay") * 3600 * game.ticksPerSecond / game.calendar.ticksPerDay;
+		buy("marker", 1);
+		return [view, pyramids, game.religion.getCorruptionPerTick(false) * game.ticksPerSecond * 3600, after];
+	}, raw);
+	assert.ok(view.pyramids.count > 0);
+	assert.ok(Math.abs(view.pyramids.relic - pyramids) <= 0.02 * pyramids, `${view.pyramids.relic} vs ${pyramids}`);
+	const all = view.groups.flatMap((g) => g.items);
+	const marker = all.find((i) => i.id === "marker");
+	assert.ok(Math.abs(marker.after.necrocorn - necrocorn) <= 0.01 * necrocorn, `${marker.after.necrocorn} vs ${necrocorn}`);
+	const ivory = view.groups.find((g) => g.currency === "ivory").items;
+	for (let i = 1; i < ivory.length; i++) assert.ok(ivory[i - 1].perCost >= ivory[i].perCost);
+	assert.ok(view.hashrate.level > 0 && view.hashrate.gain > 0 && view.hashrate.seconds > 0);
+	assert.ok(all.every((i) => Number.isFinite(i.day)));
+	assert.ok(after >= 0);
+});
+
+test("UI shows the religion view, also for an early save", async () => {
+	for (const [raw, selector] of [[await religionSave(), "#relView table"], [await earlySave(), "#relView p"]]) {
+		await page.fill("#save", raw);
+		await page.click("#run");
+		await page.waitForFunction(() => !document.querySelector("#run").disabled);
+		await page.click("#viewRel");
+		await page.waitForSelector(selector);
+		assert.equal(await page.locator("#relView > .bad").count(), 0);
+	}
+});
+
 test("nothing is requested from outside the local server", () => {
 	assert.deepEqual(external, []);
 });

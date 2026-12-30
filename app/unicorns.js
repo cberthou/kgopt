@@ -111,5 +111,8 @@ function unicorns(raw){
 	return out;
 }
 
+// shared with religion.js
+core.herdModel = model;
+core.herdPerBurn = perBurn;
 window.kgopt.unicorns = unicorns;
 })();
