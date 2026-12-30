@@ -39,6 +39,8 @@ remaining years, then burn them at once. With 17 furnaces, that last burst is 37
 | 14 | yes | 1.90 | 4 |
 | 17 | yes | 1.82 | 5 |
 
+The 8-furnace run under the limit is detailed in [build-path-8-furnaces.md](build-path-8-furnaces.md).
+
 ## What changes the result (16 furnaces, 1.83 h)
 
 - **Actions per second:** 2 gives 1.83 h, 1 gives 1.85 h, 0.5 gives 1.92 h, 0.2 gives 4.79 h.

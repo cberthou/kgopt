@@ -23,9 +23,11 @@ const DEFAULTS = {
 	tradition: 1, // 1: adopt Tradition (cheaper manuscripts)
 	compendia: 1, // turn spare science into compendia
 	furnaces: 17, // Chrono Furnaces to build
+	batch: 5, // years to burn at a time while staying under the heat limit
 	keep: 0, // crystals not to spend on burning past the heat limit
 	overheat: 1, // 0: never burn past the heat limit
 	trace: 0, // log the state every this many game seconds
+	path: 0, // 1: list every purchase, job change, praise, refine and burn with its time
 	wall: 280, // stop after this many real seconds
 };
 const [file, hours = "0.1", ...rest] = process.argv.slice(2);
@@ -118,7 +120,9 @@ try {
 		const count = (id) => game.bld.get(id).val;
 		const log = [];
 		const actionLog = {};
-		let tokens = 0;
+		const purchases = [];
+		const note = (kind, id, n) => { if (P.path) { purchases.push([second, kind, id, n]); } };
+		let tokens = 0, second = 0;
 		const act = (kind) => { tokens--; actionLog[kind] = (actionLog[kind] || 0) + 1; };
 
 		const model = (kind, id) => controllers[kind].fetchModel(kind === "building" ? {key: id, building: id} : {id});
@@ -181,7 +185,7 @@ try {
 				if (!make(name, batches)) { return false; }
 			}
 			const bought = controllers[kind].buyItem(model(kind, id), {}).itemBought;
-			if (bought) { act(kind); }
+			if (bought) { act(kind); const meta = model(kind, id).metadata; note(kind, id, meta.val || 1); }
 			return bought;
 		};
 
@@ -271,6 +275,7 @@ try {
 				const extra = game.village.getJob(job).value - target[job];
 				if (extra > 0) { game.village.sim.removeJob(job, extra); }
 			}
+			note("jobs", target, total);
 			for (const job in target) {
 				const short = target[job] - game.village.getJob(job).value;
 				if (short > 0) { game.village.assignJob({name: job}, short); }
@@ -279,10 +284,10 @@ try {
 
 		const burnModel = {enabled: true, options: {prices: [{name: "timeCrystal", val: 1}]}};
 		const burnPrice = (n) => shatter.getPricesMultiple(burnModel, n);
-		const burn = (n) => { shatter.doShatterAmt(burnModel, n); act("burn"); };
+		const burn = (n) => { shatter.doShatterAmt(burnModel, n); act("burn"); note("burn", "year " + game.calendar.year, n); };
 
 		/* One second of play. */
-		let second = 0, lastPraise = -1e9;
+		let lastPraise = -1e9;
 		const policy = () => {
 			second++;
 			tokens = Math.min(tokens + P.actions, 10 * P.actions);
@@ -313,7 +318,7 @@ try {
 				const temple = count("temple") > 0 && enlightened();
 				if (temple && game.religion.getSolarRevolutionRatio() > 5 && ["scholasticism", "solarchant", "goldenSpire"].some((id) => game.religion.getRU(id).val < 3 && tryBuy("religion", id, V))) { return; }
 				const saving = temple && game.religion.getSolarRevolutionRatio() > 30 && faith < 0.9 * res("faith").maxValue;
-				if (!saving) { game.religion.praise(); lastPraise = second; act("praise"); }
+				if (!saving) { note("praise", "faith", Math.round(faith)); game.religion.praise(); lastPraise = second; act("praise"); }
 			}
 
 			// the way to the goal comes first
@@ -387,7 +392,7 @@ try {
 			const togo = 1000 - game.calendar.year;
 			if (P.overheat && burnPrice(togo).timeCrystal <= V("timeCrystal") - P.keep) { spree = {years: togo, crystals: burnPrice(togo).timeCrystal, void: burnPrice(togo).void}; burn(togo); return; }
 			const room = Math.floor((game.getEffect("heatMax") - game.time.heat) / 10);
-			if (room >= Math.min(5, togo) && V("timeCrystal") >= room) { burn(Math.min(room, togo)); }
+			if (room >= Math.min(P.batch, togo) && V("timeCrystal") >= room) { burn(Math.min(room, togo)); }
 		};
 		let spree = null;
 
@@ -424,7 +429,7 @@ try {
 		}
 
 		return {
-			options: P, initial, reached, final: snapshot(), lastBurn: spree, actions: actionLog, log, simulatedHours: tick / game.ticksPerSecond / 3600,
+			options: P, initial, reached, final: snapshot(), lastBurn: spree, actions: actionLog, path: purchases, log, simulatedHours: tick / game.ticksPerSecond / 3600,
 			ticksPerSecondWallClock: Math.round(tick / ((performance.now() - began) / 1000)),
 			pathToPhysics: [...path], research,
 		};
