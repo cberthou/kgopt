@@ -41,7 +41,7 @@ if (!file) throw new Error("usage: node scripts/sim-1000years.mjs <exported-save
 const raw = readFileSync(file, "utf8").trim();
 
 const server = await serve(0);
-const browser = await chromium.launch();
+const browser = await chromium.launch({channel: process.env.KG_BROWSER || undefined});
 try {
 	const page = await browser.newPage();
 	await page.goto("http://127.0.0.1:" + server.address().port);

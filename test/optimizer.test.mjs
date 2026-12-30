@@ -12,7 +12,7 @@ const external = [];
 before(async () => {
 	server = await serve(0);
 	url = "http://127.0.0.1:" + server.address().port;
-	browser = await chromium.launch();
+	browser = await chromium.launch({channel: process.env.KG_BROWSER || undefined});
 	page = await browser.newPage();
 	page.on("request", (r) => { if (!r.url().startsWith(url)) external.push(r.url()); });
 	await page.goto(url);
@@ -20,7 +20,8 @@ before(async () => {
 });
 
 after(async () => {
-	await browser.close();
+	// no browser if the launch failed; the server must still close or the run hangs
+	await browser?.close();
 	server.close();
 });
 

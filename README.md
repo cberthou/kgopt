@@ -66,6 +66,13 @@ npm install     # Playwright; run `npx playwright install chromium` once if it h
 npm test
 ```
 
+The tests and `scripts/sim-1000years.mjs` run in Playwright's Chromium. To use an installed browser instead, set `KG_BROWSER` to a [Playwright channel](https://playwright.dev/docs/browsers), such as `chrome` or `msedge`:
+
+```sh
+KG_BROWSER=chrome npm test           # bash
+$env:KG_BROWSER="chrome"; npm test   # PowerShell
+```
+
 ## License note
 
 Kittens Game has [its own license](https://github.com/nuclear-unicorn/kittensgame/blob/master/license.txt) that allows personal and educational changes but not derivative works or commercial use. This repo contains none of its code; `npm run setup` fetches it. Read that license before hosting this publicly.
