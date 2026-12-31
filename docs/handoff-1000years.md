@@ -9,7 +9,7 @@ Setup: `npm install && npm run setup`, then `node scripts/sim-1000years.mjs <sav
 Ask the user for a fresh exported save. Do not commit it.
 
 The script already enters the challenge on a copy of the save and checks the breakpoints.
-**Done:** the strategy is written and the results are in [results-1000years.md](results-1000years.md).
+**Done:** the current handoff is [strategy-1000years.md](strategy-1000years.md); results are in [results-1000years.md](results-1000years.md).
 The rest of this page is the original brief.
 
 ## Starting state (checked on a year 4351 save, run as if reset that day)
