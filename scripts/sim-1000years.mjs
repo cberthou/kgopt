@@ -8,6 +8,7 @@ import { serve } from "./serve.mjs";
 const DEFAULTS = {
 	crystals: 0, // time crystals at the start of the run; 0 keeps the save's own
 	blazars: 0, // Blazar level; 0 keeps the save's own
+	obelisk: 0, singularity: 0, nexus: 0,
 	seed: 1, // the game's random numbers
 	clicks: 10, // gather catnip clicks per second, only until the first hut
 	actions: 2, // every other button press per second (buy, craft-all, hunt, praise)
@@ -63,6 +64,7 @@ try {
 		start = start.saveData || start;
 		if (P.crystals) { start.resources.find((r) => r.name === "timeCrystal").value = P.crystals; }
 		if (P.blazars) { start.religion.tu.find((t) => t.name === "blazar").val = start.religion.tu.find((t) => t.name === "blazar").on = P.blazars; }
+		for (const [key, name] of [["obelisk", "blackObelisk"], ["singularity", "singularity"], ["nexus", "blackNexus"]]) { if (P[key]) { const t = start.religion.tu.find((x) => x.name === name); t.val = t.on = P[key]; } }
 		let state = P.seed * 2654435761 >>> 0; // mulberry32, so that a run can be repeated
 		win.Math.random = () => {
 			state = state + 0x6D2B79F5 | 0;
