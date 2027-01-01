@@ -76,6 +76,7 @@ Notation: `LDR` is `game.getLimitedDR(value, limit)`, diminishing towards a limi
 - AI core energy draw grows with the count: each uses `(3 * on + 5) / 4`.
 - AI Bases makes every Moon Base storage bonus grow 10% per AI core.
 - Sunforge: storage only, 1% each on base metals (titanium, gold and uranium included) and on unobtainium. It uses no energy.
+- Other storage without energy: Cryostation (uranium above all, also titanium, wood, unobtainium; paid in a little eludium) and Void Rift (`js/time.js`, 2% on every cap, paid in void). Accelerators raise titanium, gold and wood for 2 energy. AI Cores raise some too, but their energy draw grows.
 - Terraforming Station: one kitten slot each, times `1 + UDR(hydroponics, 100)`; also no energy.
 - HR Harvester output is 1 until year 40,000, then grows by UDR; Umbra boosts apply on top.
 
