@@ -75,6 +75,8 @@ Notation: `LDR` is `game.getLimitedDR(value, limit)`, diminishing towards a limi
 - AI level is `round(ln(stored gflops))`. Above 14 without Transkittenism, each new year destroys `level - 14` percent of destructible resources. Cores cannot be sold from level 15.
 - AI core energy draw grows with the count: each uses `(3 * on + 5) / 4`.
 - AI Bases makes every Moon Base storage bonus grow 10% per AI core.
+- Sunforge: storage only, 1% each on base metals (titanium, gold and uranium included) and on unobtainium. It uses no energy.
+- Terraforming Station: one kitten slot each, times `1 + UDR(hydroponics, 100)`; also no energy.
 - HR Harvester output is 1 until year 40,000, then grows by UDR; Umbra boosts apply on top.
 
 ## Building prices
