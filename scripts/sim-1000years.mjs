@@ -1,4 +1,4 @@
-// Starter harness for simulating a first 1000 Years run. See docs/handoff-1000years.md.
+// Harness for simulating a first 1000 Years run. See docs/1000years/strategy-1000years.md.
 //   node scripts/sim-1000years.mjs <exported-save.txt> [game-hours] [name=value ...]
 // Options are the keys of DEFAULTS below, e.g. crystals=13000 blazars=7 furnaces=12 seed=3 trace=300.
 import { readFileSync } from "node:fs";

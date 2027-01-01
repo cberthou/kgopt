@@ -49,7 +49,7 @@ The 8-furnace run under the limit is detailed in [build-path-8-furnaces.md](buil
 - **Crystals:** the save's own 4,683 (with 8 furnaces, all spent) give 3.26 h.
 - **Tempus Fugit off:** 1.97 h.
 - **Compendia for storage:** no difference. At Tachyon Theory the run has about 138 libraries, 105 academies and
-  10 observatories. The brief's 80/60/50 was not simulated: observatories need Astronomy, which comes after the wait.
+  10 observatories. A build of 80/60/50 was not simulated: observatories need Astronomy, which comes after the wait.
 - **Tradition and amphitheatres first:** 9 min faster than without.
 
 ## Assumptions

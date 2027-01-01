@@ -199,7 +199,6 @@ Press **Reclaim reserves** (Challenges tab; Iron Will must be off). From the nex
 - Options are the keys of `DEFAULTS` in the script (`path=1` lists every purchase, `batch`, `seed`, `keep`,
   `blazars`, `obelisk`, `singularity`, `nexus`).
 - Ask the player for a fresh export. **Never commit a save.**
-- Call `core.settle()` after `core.loadSave()`.
-- Offline progression (`time.calculateRedshift`) only processes the first queue item while it waits, and an item
-  waiting for relics stops the queue for the whole night. Relics arrive at the end of the calculation, so
-  relic purchases happen at load. Leviathan visits do not tick down offline.
+- Quote the press rate with any time: the policy models clicks, hunts and crafts.
+- Engine behaviour, including what offline progression does to the queue: [mechanics.md](../mechanics.md).
+  Scripting traps: [AGENTS.md](../../AGENTS.md).
