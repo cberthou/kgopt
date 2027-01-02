@@ -125,6 +125,8 @@ Let `r` be 1.5% per Chronosphere.
 - **Entering a challenge** (Apply Pending Changes) turns the shares into reserves, removes Chronospheres, then resets. Time crystals are never reserved.
 - **Reclaim reserves** appears with no challenge active and Iron Will off. A capped resource is raised to the reserve (which may exceed the cap); an uncapped one is added. Unclaimed reserves survive later resets.
 - The normal Reset button clears pending challenges.
+- A reset pays one paragon per kitten above 70 (`getResetPrestige`). Paragon (`js/prestige.js`) adds 0.1% storage per point without diminishing; its production bonus stops growing around +200%, so late paragon is only storage.
+- Burned paragon gives half as much storage as unburned (and up to +100% production) before year 40,000. From year 40,000 it gives double (and up to +400%). Burning cannot be undone, and a reset goes back to the low rate because the year restarts. The Yesod chain adds 5% to all these bonuses per perk, but the paragon it costs is worth more as storage until you own many times the price.
 
 ## Energy
 
