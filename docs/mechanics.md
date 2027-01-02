@@ -77,6 +77,7 @@ Notation: `LDR` is `game.getLimitedDR(value, limit)`, diminishing towards a limi
 - AI Bases makes every Moon Base storage bonus grow 10% per AI core.
 - Sunforge: storage only, 1% each on base metals (titanium, gold and uranium included) and on unobtainium. It uses no energy.
 - Other storage without energy: Cryostation (uranium above all, also titanium, wood, unobtainium; paid in a little eludium) and Void Rift (`js/time.js`, 2% on every cap, paid in void). Accelerators raise titanium, gold and wood for 2 energy. AI Cores raise some too, but their energy draw grows.
+- Spaceport (`js/buildings.js`, second stage of `warehouse`): each adds 0.85% to the storage of Lunar Outposts, Planet Crackers and Cryostations, so it is worth more the more of those you own, and it multiplies with Cryostations. Only its starchart price climbs steeply (1.35); eludium is the real cost. Energy is 5 each up to 10, then the draw of each extra one grows by 1. With Freightful Exchange it also adds 0.5 trade volume (1 with Transport Superposition): bigger trades, same crystals per unobtainium. A cap comparison that skips Spaceports overpays for Cryostations.
 - Terraforming Station: one kitten slot each, times `1 + UDR(hydroponics, 100)`; also no energy.
 - HR Harvester output is 1 until year 40,000, then grows by UDR; Umbra boosts apply on top.
 
@@ -157,6 +158,10 @@ Let `r` be 1.5% per Chronosphere.
 
 - Needs Options > offline progression (forced on mobile). Capped at 40 years (about 8 h 53); 10 years before year 1,000 without paragon.
 - The queue buys its first item as soon as production allows, then the next. An item that production alone cannot reach (over storage, or relics, which have no per-tick rate) blocks the queue for the rest of the time.
+- Each queue purchase takes whole years (the wait is rounded up, at least one), so 6 hours fit at most 27 purchases.
+- The queue also stops on any resource without a storage cap that is short at that moment (ivory, tears, crafted ones), even if it is being produced.
+- Engineers keep crafting, before storage limits apply. Set to eludium, they use unobtainium that would overflow.
+- AI Core gflops need their own option, "Enable offline gigaflops progression"; Entanglement Stations then turn them into hashrates.
 - Calendar gains (beacon relics, void, antimatter, astronomical events, years) are credited at the end, after queue purchases.
 - Happens: production, necrocorn growth, heat cooling and furnace automation, temporal flux gain.
 - Does not happen: Leviathan timer or visits, calendar cycle, festival days, trading.
